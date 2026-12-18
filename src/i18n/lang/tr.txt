@@ -723,3 +723,4 @@ Centred	Ortada
 From the top	Üstte
 Icons on a side dock	Dikey dock'ta simgeler
 Start at the top and add below, or centred along the side	Üstten başlar, yenileri altına eklenir; ya da kenarın ortasında durur
+Player doesn't report progress	Oynatıcı ilerleme bilgisi bildirmiyor

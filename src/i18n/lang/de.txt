@@ -723,3 +723,4 @@ Centred	Zentriert
 From the top	Oben
 Icons on a side dock	Symbole an der Seite des Docks
 Start at the top and add below, or centred along the side	Oben beginnen und unten anfügen, oder an der Seite zentrieren
+Player doesn't report progress	Player meldet keinen Fortschritt

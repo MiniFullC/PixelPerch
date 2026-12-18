@@ -723,3 +723,4 @@ Centred	По центру
 From the top	Сверху
 Icons on a side dock	Значки на боковой панели
 Start at the top and add below, or centred along the side	Начинать сверху и добавлять ниже, или выравнивать по центру вдоль края
+Player doesn't report progress	Плеер не передаёт прогресс воспроизведения

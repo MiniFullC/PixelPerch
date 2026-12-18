@@ -723,3 +723,4 @@ Centred	Centralizado
 From the top	No topo
 Icons on a side dock	Ícones em um dock lateral
 Start at the top and add below, or centred along the side	Começar no topo e adicionar embaixo, ou centralizar ao longo da lateral
+Player doesn't report progress	O player não informa o progresso

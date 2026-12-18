@@ -723,3 +723,4 @@ Centred	居中
 From the top	顶部
 Icons on a side dock	侧边程序坞上的图标
 Start at the top and add below, or centred along the side	从顶部开始并向下添加，或沿侧边居中
+Player doesn't report progress	该播放器未向系统上报进度
