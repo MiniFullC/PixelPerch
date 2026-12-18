@@ -208,9 +208,7 @@ pub fn exe_icon(dev: &RenderDevice, path: &str) -> Result<ID2D1Bitmap1> {
     }
 }
 
-/// An icon as a bitmap at its own pixel size, or shrunk (smoothly) to
-/// `max_px` when it is larger. The icon stays the caller's.
-pub fn icon_bitmap(dev: &RenderDevice, icon: HICON, max_px: u32) -> Result<ID2D1Bitmap1> {
+fn icon_pbgra(icon: HICON, max_px: u32) -> Result<(u32, u32, Vec<u8>)> {
     unsafe {
         let wic: IWICImagingFactory = CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER)?;
         let src = wic.CreateBitmapFromHICON(icon)?;
@@ -221,15 +219,46 @@ pub fn icon_bitmap(dev: &RenderDevice, icon: HICON, max_px: u32) -> Result<ID2D1
         if w.max(h) <= max_px {
             let mut px = vec![0u8; (w * h * 4) as usize];
             conv.CopyPixels(std::ptr::null(), w * 4, &mut px)?;
-            return upload_pbgra(dev, w, h, &px);
+            return Ok((w, h, px));
         }
         let (sw, sh) = ((w * max_px / w.max(h)).max(1), (h * max_px / w.max(h)).max(1));
         let scaler = wic.CreateBitmapScaler()?;
         scaler.Initialize(&conv, sw, sh, WICBitmapInterpolationModeHighQualityCubic)?;
         let mut px = vec![0u8; (sw * sh * 4) as usize];
         scaler.CopyPixels(std::ptr::null(), sw * 4, &mut px)?;
-        upload_pbgra(dev, sw, sh, &px)
+        Ok((sw, sh, px))
     }
+}
+
+/// Visual fingerprint of PBGRA pixels: `0` when all-transparent, else non-zero FNV-1a hash.
+fn pbgra_sig(px: &[u8]) -> u64 {
+    let (mut blank, mut hash) = (true, 0xcbf29ce484222325u64);
+    for chunk in px.chunks_exact(4) {
+        blank &= chunk[3] == 0;
+        for &byte in chunk {
+            hash = (hash ^ u64::from(byte)).wrapping_mul(0x100000001b3);
+        }
+    }
+    if blank { 0 } else { hash.max(1) }
+}
+
+/// An icon as a bitmap at its own pixel size, or shrunk (smoothly) to
+/// `max_px` when it is larger. The icon stays the caller's.
+pub fn icon_bitmap(dev: &RenderDevice, icon: HICON, max_px: u32) -> Result<ID2D1Bitmap1> {
+    let (w, h, px) = icon_pbgra(icon, max_px)?;
+    upload_pbgra(dev, w, h, &px)
+}
+
+/// Like `icon_bitmap`, also returning its `pbgra_sig` from the same decode.
+pub fn icon_bitmap_sig(dev: &RenderDevice, icon: HICON, max_px: u32) -> Result<(ID2D1Bitmap1, u64)> {
+    let (w, h, px) = icon_pbgra(icon, max_px)?;
+    Ok((upload_pbgra(dev, w, h, &px)?, pbgra_sig(&px)))
+}
+
+/// Visual fingerprint (`0` when blank) without uploading a bitmap.
+pub fn icon_signature(icon: HICON) -> Option<u64> {
+    let (w, h, px) = icon_pbgra(icon, 32).ok()?;
+    (w > 0 && h > 0).then(|| pbgra_sig(&px))
 }
 
 #[cfg(test)]

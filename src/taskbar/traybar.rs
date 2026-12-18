@@ -21,7 +21,7 @@ use super::{Host, TIMER_TRAY_MENU, clock, icons};
 use crate::config::BarMonitors;
 use crate::layout::RectI;
 use crate::log;
-use crate::render::image::icon_bitmap;
+use crate::render::image::{icon_bitmap, icon_bitmap_sig, icon_signature};
 use crate::i18n::tr;
 
 /// What the dock knows of the tray between redraws.
@@ -39,6 +39,11 @@ pub(super) struct TrayView {
     bitmaps: HashMap<(TrayId, isize, i32), Option<ID2D1Bitmap1>>,
     /// The left button's next release ends a double click already sent.
     swallow_up: bool,
+    /// Last seen (hidden, HICON) and cached pixel sigs (0 = blank/hidden).
+    seen: HashMap<TrayId, (bool, isize)>,
+    sigs: HashMap<(TrayId, isize), u64>,
+    flash: FlashTracker,
+    pub(super) flashing: HashSet<TrayId>,
 }
 
 fn guid_of(id: TrayId) -> Option<u128> {
@@ -99,10 +104,10 @@ impl Host {
     }
 
     /// Reads the icons again from the receiver.
-    pub(super) fn refresh_tray(&mut self) {
+    pub(super) fn refresh_tray(&mut self) -> bool {
         let Some(t) = &self.tray else {
             self.tray_view = TrayView::default();
-            return;
+            return false;
         };
         let all = t.snapshot();
         let view = &mut self.tray_view;
@@ -121,10 +126,68 @@ impl Host {
         if hides_windows_mic(self.cfg.mic, self.mic_button().is_some()) {
             self.tray_view.shown.retain(|i| !is_mic_sign(i.id));
         }
-        let view = &mut self.tray_view;
-        // Pictures of icons that changed or went are forgotten.
+        let live_ids: HashSet<TrayId> = all.iter().map(|i| i.id).collect();
         let live: HashSet<(TrayId, isize)> = all.iter().filter_map(|i| Some((i.id, i.icon.as_ref()?.handle().0 as isize))).collect();
+        let view = &mut self.tray_view;
         view.bitmaps.retain(|(id, h, _), _| live.contains(&(*id, *h)));
+        view.sigs.retain(|k, _| live.contains(k));
+        view.seen.retain(|id, _| live_ids.contains(id));
+        view.flash.retain(&live_ids);
+        self.update_tray_flash(&all)
+    }
+
+    fn update_tray_flash(&mut self, all: &[Icon]) -> bool {
+        let now = super::buttons::now_ms();
+        let tray_px = self.main_bar().or_else(|| (0..self.bars.len()).find(|&i| self.bar_has_tray(i))).map(|i| icons::native_icon_px(TRAY_ICON, self.bars[i].monitor.scale));
+        let shown: HashSet<TrayId> = self.tray_view.shown.iter().map(|i| i.id).collect();
+        for ic in all {
+            let handle = ic.icon.as_ref().map_or(0isize, |o| o.handle().0 as isize);
+            if self.tray_view.seen.insert(ic.id, (ic.hidden, handle)) == Some((ic.hidden, handle)) {
+                continue;
+            }
+            let sig = if ic.hidden || handle == 0 {
+                Some(0)
+            } else if let Some(&cached) = self.tray_view.sigs.get(&(ic.id, handle)) {
+                Some(cached)
+            } else {
+                let h = ic.icon.as_ref().unwrap().handle();
+                let res = match tray_px.filter(|_| shown.contains(&ic.id)) {
+                    Some(px) => icon_bitmap_sig(&self.dev, h, px.max(1) as u32)
+                        .map(|(bmp, s)| { self.tray_view.bitmaps.insert((ic.id, handle, px), Some(bmp)); s })
+                        .map_err(|e| { log::debug(&format!("tray icon picture failed: {e}")); self.tray_view.bitmaps.insert((ic.id, handle, px), None); })
+                        .ok(),
+                    None => icon_signature(h),
+                };
+                if let Some(s) = res { self.tray_view.sigs.insert((ic.id, handle), s); }
+                res
+            };
+            if let Some(s) = sig { self.tray_view.flash.note(ic.id, s, now); }
+        }
+        let next = self.tray_view.flash.active(now);
+        if next == self.tray_view.flashing { return false; }
+        let stopped: Vec<String> = all.iter().filter(|ic| self.tray_view.flashing.contains(&ic.id) && !next.contains(&ic.id)).map(|ic| ic.exe.clone()).collect();
+        self.tray_view.flashing = next;
+        stopped.iter().fold(false, |any, exe| self.tasks.clear_flash_exe(exe) || any)
+    }
+
+    /// Reuses `TIMER_LANG_WATCH` to clear tray flashes once blinking stops.
+    pub(super) fn poll_tray_flash(&mut self) {
+        if self.tray_view.flashing.is_empty() { return; }
+        let next = self.tray_view.flash.active(super::buttons::now_ms());
+        if next == self.tray_view.flashing { return; }
+        let stopped: Vec<String> = self.tray_view.shown.iter().chain(&self.tray_view.more).filter(|ic| self.tray_view.flashing.contains(&ic.id) && !next.contains(&ic.id)).map(|ic| ic.exe.clone()).collect();
+        self.tray_view.flashing = next;
+        let task_changed = stopped.iter().fold(false, |any, exe| self.tasks.clear_flash_exe(exe) || any);
+        self.redraw_after_flash_clear(task_changed);
+    }
+
+    fn redraw_after_flash_clear(&mut self, task_changed: bool) {
+        if task_changed { self.redraw_all(); } else { self.redraw_tray_bars(); }
+        self.refresh_hiding();
+    }
+
+    pub(super) fn tray_flashing_exe(&self, exe: &str) -> bool {
+        !exe.is_empty() && self.tray_view.shown.iter().chain(&self.tray_view.more).any(|ic| self.tray_view.flashing.contains(&ic.id) && ic.exe.eq_ignore_ascii_case(exe))
     }
 
     fn tray_bitmap(&mut self, icon: &Icon, scale: f32) -> Option<ID2D1Bitmap1> {
@@ -160,15 +223,17 @@ impl Host {
 
     /// What dock `i` shows of the tray: its icons' pictures, and the "^"
     /// button (whether its flyout is open on this dock) when some are kept off it.
-    pub(super) fn tray_scene(&mut self, i: usize) -> (Vec<Option<ID2D1Bitmap1>>, Option<bool>) {
+    pub(super) fn tray_scene(&mut self, i: usize) -> (Vec<Option<ID2D1Bitmap1>>, Option<bool>, Vec<bool>, bool) {
         if !self.bar_has_tray(i) {
-            return (Vec::new(), None);
+            return (Vec::new(), None, Vec::new(), false);
         }
         let scale = self.bars[i].monitor.scale;
         let shown = self.tray_view.shown.clone();
         let cells = shown.iter().map(|ic| self.tray_bitmap(ic, scale)).collect();
+        let flashing_tray = shown.iter().map(|ic| self.tray_view.flashing.contains(&ic.id)).collect();
+        let flashing_overflow = self.tray_view.more.iter().any(|ic| self.tray_view.flashing.contains(&ic.id));
         let open = self.flyout.as_ref().is_some_and(|f| f.flyout.kind == FlyoutKind::TrayOverflow && f.bar == i);
-        (cells, (!self.tray_view.more.is_empty()).then_some(open))
+        (cells, (!self.tray_view.more.is_empty()).then_some(open), flashing_tray, flashing_overflow)
     }
 
     /// Tells the receiver where the shown icons are, for apps that ask.
@@ -221,6 +286,11 @@ impl Host {
                 crate::controls::system::open(page);
             }
             return;
+        }
+        self.tray_view.flash.clear(icon.id);
+        let (cleared_tray, cleared_task) = (self.tray_view.flashing.remove(&icon.id), self.tasks.clear_flash_exe(&icon.exe));
+        if cleared_tray || cleared_task {
+            self.redraw_after_flash_clear(cleared_task);
         }
         self.publish_tray_rects_for(Some(i));
         let silent = self.tray.as_ref().is_some_and(|t| t.is_silent(icon.id));
@@ -472,6 +542,73 @@ fn hides_windows_mic(dock_mic: bool, own_button: bool) -> bool {
     !dock_mic || own_button
 }
 
+#[derive(Default, Debug)]
+struct IconFlash {
+    prev: Option<(u64, u64)>,
+    blank_pulses: u8,
+    pair: Option<(u64, u64)>,
+    streak: u8,
+    until: u64,
+}
+
+/// Detects periodic tray blinking (blank/hidden pulses or strict 2-frame A <-> B
+/// alternation) while ignoring one-shot refreshes and 1 s telemetry meters.
+#[derive(Default, Debug)]
+struct FlashTracker {
+    by_id: HashMap<TrayId, IconFlash>,
+}
+
+impl FlashTracker {
+    /// `sig == 0` represents a blank or `NIS_HIDDEN` frame.
+    fn note(&mut self, id: TrayId, sig: u64, now: u64) -> bool {
+        let entry = self.by_id.entry(id).or_default();
+        let was = now < entry.until;
+        if let Some((prev, at)) = entry.prev {
+            if sig == prev { return false; }
+            let dt = now.saturating_sub(at);
+            if (sig == 0) != (prev == 0) {
+                (entry.pair, entry.streak) = (None, 0);
+                if dt > 1300 {
+                    entry.blank_pulses = u8::from(sig == 0);
+                } else if sig == 0 {
+                    entry.blank_pulses = entry.blank_pulses.saturating_add(1);
+                    if entry.blank_pulses >= 2 || was { entry.until = now.saturating_add(1550); }
+                } else if was {
+                    entry.until = now.saturating_add(dt.clamp(450, 950) + 350);
+                }
+            } else {
+                entry.blank_pulses = 0;
+                let same = entry.pair.is_some_and(|(first, second)| (sig == first && prev == second) || (sig == second && prev == first));
+                let max_dt = if was && same { 1150 } else { 920 };
+                if sig != 0 && (120..=max_dt).contains(&dt) && same {
+                    entry.streak = entry.streak.saturating_add(1);
+                    if entry.streak >= 3 || was { entry.until = now.saturating_add(1550); }
+                } else {
+                    let start = sig != 0 && (120..=920).contains(&dt);
+                    (entry.pair, entry.streak) = if start { (Some((prev, sig)), 1) } else { (None, 0) };
+                    if was { entry.until = 0; }
+                }
+            }
+        }
+        entry.prev = Some((sig, now));
+        (now < entry.until) != was
+    }
+
+    fn active(&self, now: u64) -> HashSet<TrayId> {
+        self.by_id.iter().filter_map(|(&id, entry)| (now < entry.until).then_some(id)).collect()
+    }
+
+    fn clear(&mut self, id: TrayId) {
+        if let Some(entry) = self.by_id.get_mut(&id) {
+            (entry.blank_pulses, entry.pair, entry.streak, entry.until) = (0, None, 0, 0);
+        }
+    }
+
+    fn retain(&mut self, live: &HashSet<TrayId>) {
+        self.by_id.retain(|id, _| live.contains(id));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -510,5 +647,41 @@ mod tests {
         assert!(bar_shows_tray(BarMonitors::All, Some(0), 0));
         assert!(bar_shows_tray(BarMonitors::All, Some(0), 1));
         assert!(bar_shows_tray(BarMonitors::All, Some(1), 0));
+    }
+
+    #[test]
+    fn flash_tracker_catches_real_blinks_and_ignores_telemetry() {
+        let mut tracker = FlashTracker::default();
+        let (wechat, wecom, slow, qq, meter) = (TrayId::Window(1, 1), TrayId::Window(4, 1), TrayId::Window(5, 1), TrayId::Window(2, 1), TrayId::Window(3, 1));
+        // WeChat: ignore one-shot blank refresh; confirm on 2nd pulse; settle after dismissal.
+        for &(sig, ms, expect) in &[(0xAA, 1000, false), (0, 1400, false), (0xAA, 1800, false), (0, 2200, true), (0xAA, 2500, false)] {
+            assert_eq!(tracker.note(wechat, sig, ms), expect);
+        }
+        assert!(tracker.active(2600).contains(&wechat));
+        assert!(tracker.active(3301).is_empty());
+
+        // WeCom: changing avatars between blank pulses still triggers.
+        for &(sig, ms, expect) in &[(0xAA, 1000, false), (0, 10_000, false), (0xA1, 10_450, false), (0, 10_900, true), (0xB2, 11_350, false)] {
+            assert_eq!(tracker.note(wecom, sig, ms), expect);
+        }
+        assert!(tracker.active(11_700).contains(&wecom));
+
+        // Slower 850 ms blank blink stays pinned across the visible beat.
+        for &(sig, ms, expect) in &[(0xAA, 1000, false), (0, 10_000, false), (0xAA, 10_850, false), (0, 11_700, true), (0xAA, 12_550, false)] {
+            assert_eq!(tracker.note(slow, sig, ms), expect);
+        }
+        assert!(tracker.active(13_350).contains(&slow));
+
+        // QQ: 2-frame A <-> B triggers on 3rd flip < 920 ms; a 3rd frame cancels immediately.
+        for &(sig, ms, expect) in &[(0xAA, 1000, false), (0xBB, 1400, false), (0xAA, 1800, false), (0xBB, 2200, true), (0xA1, 2600, true)] {
+            assert_eq!(tracker.note(qq, sig, ms), expect);
+        }
+        assert!(!tracker.active(2700).contains(&qq));
+
+        // TrafficMonitor: 1000 ms oscillation never triggers.
+        for step in 0..10u64 {
+            assert!(!tracker.note(meter, if step % 2 == 0 { 0xAA } else { 0xBB }, 1000 + step * 1000));
+        }
+        assert!(!tracker.active(10_500).contains(&meter));
     }
 }

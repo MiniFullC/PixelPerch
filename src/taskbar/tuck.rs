@@ -157,7 +157,7 @@ impl Host {
             let here: Vec<Seen> = windows.iter().filter(|(id, s)| *id == screen.id || monitors::is_desktop(&s.class)).map(|(_, s)| s.clone()).collect();
             let cover = cover_of(&here, screen.rect, dock, self.cfg.hiding(), game);
             let busy = self.in_use(i);
-            let alert = self.cfg.show_on_flash && self.bar_groups(i).iter().any(|g| g.flashing);
+            let alert = self.cfg.show_on_flash && (self.bar_groups(i).iter().any(|g| g.flashing) || (self.bar_has_tray(i) && !self.tray_view.flashing.is_empty()));
             let next = self.bars[i].hiding.set_cover(cover, busy).set_panel(panel_here(&screen.id), busy).set_alert(alert);
             self.apply_hiding(i, next);
             let full = wants_full(self.cfg.width, here.iter().any(|s| s.maximised));

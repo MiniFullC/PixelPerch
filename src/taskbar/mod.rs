@@ -640,9 +640,10 @@ impl Host {
 
     fn on_tray_changed(&mut self) {
         let was = self.mic_button();
-        self.refresh_tray();
+        let task_changed = self.refresh_tray();
         self.refresh_overflow();
-        if self.mic_button() != was {
+        self.refresh_hiding();
+        if self.mic_button() != was || task_changed {
             // On every screen's dock.
             return self.redraw_all();
         }
@@ -775,7 +776,7 @@ impl Host {
     fn scene(&mut self, i: usize) -> BarScene {
         let hwnd = self.bars[i].hwnd;
         let tasks = self.task_cells(i);
-        let (tray, chevron) = self.tray_scene(i);
+        let (tray, chevron, flashing_tray, flashing_overflow) = self.tray_scene(i);
         BarScene {
             clock: self.cfg.clock.then(|| if self.side.is_vertical() { clock::clock_text_short() } else { clock::clock_text() }),
             accent: self.theme.accent,
@@ -795,6 +796,8 @@ impl Host {
             chevron,
             desktop: self.cfg.desktop,
             desktop_line: self.cfg.desktop_line,
+            flashing_tray,
+            flashing_overflow,
         }.with_tray(self.bar_has_tray(i))
     }
 
@@ -1123,8 +1126,10 @@ impl Host {
             }
             Some(ShellEvent::Redraw(w)) => {
                 self.on_window(w);
-                let now = buttons::now_ms();
-                self.update_tasks(|t| t.clear_flash_if_stale(w, now, FLASH_REDRAW_GRACE_MS));
+                if !self.tasks.window(w).is_some_and(|tw| self.tray_flashing_exe(&tw.exe)) {
+                    let now = buttons::now_ms();
+                    self.update_tasks(|t| t.clear_flash_if_stale(w, now, FLASH_REDRAW_GRACE_MS));
+                }
             }
             Some(ShellEvent::Destroyed(w)) => self.update_tasks(|t| t.remove(w)),
             // Our own dock, menus and flyouts coming forward change nothing.
@@ -1254,7 +1259,7 @@ impl Host {
             WM_TIMER if wp.0 == TIMER_LOOK => self.on_look_timer(hwnd),
             WM_TIMER if wp.0 == TIMER_EXPLORER => self.on_explorer_timer(hwnd),
             WM_TIMER if wp.0 == TIMER_DEAD => self.on_dead_timer(hwnd),
-            WM_TIMER if wp.0 == TIMER_LANG_WATCH => self.refresh_lang(),
+            WM_TIMER if wp.0 == TIMER_LANG_WATCH => { self.refresh_lang(); self.poll_tray_flash(); }
             WM_TIMER if wp.0 == TIMER_LANG => {
                 unsafe {
                     let _ = KillTimer(Some(hwnd), TIMER_LANG);

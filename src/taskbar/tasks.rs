@@ -285,6 +285,19 @@ impl TaskList {
         true
     }
 
+    /// Clears flashing state for all windows belonging to `exe` (case-insensitive).
+    pub fn clear_flash_exe(&mut self, exe: &str) -> bool {
+        let before = self.flashing.len();
+        if !exe.is_empty() {
+            self.flashing.retain(|(h, _)| self.windows.iter().find(|w| w.hwnd == *h).is_none_or(|w| !w.exe.eq_ignore_ascii_case(exe)));
+        }
+        if self.flashing.len() == before {
+            return false;
+        }
+        self.mark_flashing();
+        true
+    }
+
     pub fn groups(&self) -> &[Group] {
         &self.groups
     }
@@ -723,12 +736,15 @@ mod tests {
     }
 
     #[test]
-    fn flashing_stops_on_stale_redraw() {
+    fn flashing_stops_on_stale_redraw_or_matching_tray_exe() {
         let mut t = TaskList::new();
         t.upsert(w(1, r"C:\a.exe", None));
         assert!(t.flash(1, 1000));
         assert!(!t.clear_flash_if_stale(1, 1200, 1800));
         assert!(t.clear_flash_if_stale(1, 3000, 1800));
+        assert!(!t.groups()[0].flashing);
+        assert!(t.flash(1, 4000));
+        assert!(t.clear_flash_exe(r"c:\a.exe"));
         assert!(!t.groups()[0].flashing);
     }
 
