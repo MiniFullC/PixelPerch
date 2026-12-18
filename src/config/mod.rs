@@ -378,6 +378,8 @@ pub struct MusicCfg {
 pub struct AiCfg {
     /// Built-in assistants left out, by their id (`crate::ai::Link::id`).
     pub hidden: Vec<String>,
+    /// Display order of tiles, by key (`Link::id` or `app:<target>`).
+    pub order: Vec<String>,
     /// Added ones, after the built-in ones.
     pub apps: Vec<AiApp>,
 }
