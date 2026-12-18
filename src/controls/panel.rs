@@ -1285,7 +1285,7 @@ impl Panel for ControlsPanel {
                 self.state = Some(merged(s.clone(), self.dragging));
                 true
             }
-            AppEvent::Volume { level, muted } => {
+            AppEvent::Volume { level, muted, .. } => {
                 let Some(st) = &mut self.state else { return false };
                 if !matches!(self.dragging, Some((Slider::Volume, _))) {
                     st.volume = Some((*level, *muted));

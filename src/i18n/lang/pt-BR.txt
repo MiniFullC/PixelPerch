@@ -723,5 +723,6 @@ Centred	Centralizado
 From the top	No topo
 Icons on a side dock	Ícones em um dock lateral
 Start at the top and add below, or centred along the side	Começar no topo e adicionar embaixo, ou centralizar ao longo da lateral
+Player doesn't report progress	O player não informa o progresso
 Always show clock in fullscreen	Sempre mostrar o relógio em tela cheia
 Keeps the clock pill visible even when a fullscreen app is open	Mantém a pílula do relógio visível mesmo em tela cheia

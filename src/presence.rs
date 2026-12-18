@@ -15,6 +15,14 @@ pub enum Presence {
     Normal,
 }
 
+impl Presence {
+    /// Whether fullscreen suppression is active: no popups, hover-expand or
+    /// volume-key capture (both `Hidden` and clock-only `FullscreenClock`).
+    pub fn blocks_island(self) -> bool {
+        matches!(self, Presence::Hidden | Presence::FullscreenClock)
+    }
+}
+
 /// Decides how the island shows given what is on its monitor.
 pub fn presence(fullscreen: bool, maximized: bool, cfg: &IslandCfg) -> Presence {
     if fullscreen {
@@ -137,6 +145,10 @@ mod tests {
         let c = IslandCfg { hide_in_fullscreen: true, fullscreen_clock: true, dodge: Dodge::Slim, ..IslandCfg::default() };
         assert_eq!(presence(true, false, &c), Presence::FullscreenClock);
         assert_eq!(rest_size(Presence::FullscreenClock, true, Idle::Hidden, true, true), SizeClass::Idle);
+        assert!(Presence::FullscreenClock.blocks_island());
+        assert!(Presence::Hidden.blocks_island());
+        assert!(!Presence::Slim.blocks_island());
+        assert!(!Presence::Normal.blocks_island());
     }
 
     #[test]

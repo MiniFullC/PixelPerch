@@ -723,5 +723,6 @@ Centred	По центру
 From the top	Сверху
 Icons on a side dock	Значки на боковой панели
 Start at the top and add below, or centred along the side	Начинать сверху и добавлять ниже, или выравнивать по центру вдоль края
+Player doesn't report progress	Плеер не передаёт прогресс воспроизведения
 Always show clock in fullscreen	Всегда показывать часы в полноэкранном режиме
 Keeps the clock pill visible even when a fullscreen app is open	Оставляет капсулу часов видимой даже в полноэкранных приложениях

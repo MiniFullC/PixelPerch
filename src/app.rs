@@ -771,8 +771,7 @@ impl App {
     /// popup; otherwise Windows handles them and shows its own.
     fn update_volume_keys(&self) {
         let shows = self.cfg.current.popups.volume
-            && !self.paused
-            && self.presence != Presence::Hidden
+            && allows_island_action(self.paused, self.presence)
             && self.size != SizeClass::Expanded;
         volume_keys::set_taking(shows && self.volume_keys.is_some());
     }
@@ -783,7 +782,7 @@ impl App {
 
     /// Queues a popup and shows it unless the island is open, hidden or paused.
     fn push_popup(&mut self, k: PopupKind) {
-        if self.paused || self.presence == Presence::Hidden || self.size == SizeClass::Expanded {
+        if !allows_island_action(self.paused, self.presence) || self.size == SizeClass::Expanded {
             if k.can_wait() {
                 self.waiting.push(k);
             }
@@ -1232,7 +1231,7 @@ impl App {
     /// Equaliser bars on the closed pill while something plays.
     fn update_bars(&mut self) {
         let live = self.panels.iter().find_map(|p| p.live());
-        let show = matches!(self.size, SizeClass::Collapsed | SizeClass::Music) && !self.paused && self.presence != Presence::Hidden;
+        let show = matches!(self.size, SizeClass::Collapsed | SizeClass::Music) && allows_island_action(self.paused, self.presence);
         let place = match (show, live) {
             (true, Some(l)) => {
                 let (w, h) = island_size_dip(&self.cfg.current.island, self.size);
@@ -1272,7 +1271,7 @@ impl App {
     }
 
     fn expand(&mut self) {
-        if self.paused || self.presence == Presence::Hidden || self.size == SizeClass::Expanded {
+        if !allows_island_action(self.paused, self.presence) || self.size == SizeClass::Expanded {
             return;
         }
         self.tab_slide = TabSlide::default();
@@ -1330,7 +1329,7 @@ impl App {
     /// Windows' own quick settings when the notch can't show them.
     fn open_controls(&mut self) {
         let tab = self.panels.iter().position(|p| p.id() == PanelId::Controls);
-        let can = tab.is_some() && !self.paused && self.presence != Presence::Hidden;
+        let can = tab.is_some() && allows_island_action(self.paused, self.presence);
         let open = self.size == SizeClass::Expanded;
         match (controls_action(can), tab) {
             // A second click closes it, like Windows' own quick settings.
@@ -1550,7 +1549,7 @@ impl App {
                     a.rebind();
                 }
             }
-            AppEvent::Volume { level, muted } if self.cfg.current.popups.volume => {
+            AppEvent::Volume { level, muted, popup: true } if self.cfg.current.popups.volume => {
                 self.push_popup(PopupKind::Volume { level, muted });
             }
             AppEvent::MicMuted(m) if self.cfg.current.popups.mic => self.push_popup(PopupKind::Mic(m)),
@@ -1764,7 +1763,7 @@ impl App {
     /// Foreground hooks run only when something depends on them.
     fn update_foreground_watch(&self) {
         let i = &self.cfg.current.island;
-        if i.hide_in_fullscreen || i.dodge != Dodge::Off || taskbar::enabled() {
+        if i.hide_in_fullscreen || i.fullscreen_clock || i.dodge != Dodge::Off || taskbar::enabled() {
             foreground::start(self.hwnd());
         } else {
             foreground::stop();
@@ -1787,6 +1786,17 @@ impl App {
         self.presence = new;
         if new == Presence::Hidden {
             self.collapse();
+        } else if new == Presence::FullscreenClock {
+            self.collapse();
+            self.waiting.extend(self.popups.clear());
+            unsafe {
+                let _ = KillTimer(Some(self.hwnd()), TIMER_POPUP);
+            }
+            if let Err(e) = self.place(self.rest_size(), !was_hidden) {
+                log::debug(&format!("presence place failed: {e}"));
+            }
+            self.redraw();
+            let _ = self.visual.set_content_opacity(1.0);
         } else if self.size != SizeClass::Expanded {
             let _ = self.visual.fade_content(0.0, FADE_OUT_MS, 0);
             // Coming back from hidden: jump, don't animate from a stale shape.
@@ -1809,8 +1819,8 @@ impl App {
         if unsafe { GetCursorPos(&mut pt) }.is_err() {
             return;
         }
-        if self.presence == Presence::Hidden {
-            // Hidden for a fullscreen app: only follow the cursor to a screen without one.
+        if self.presence.blocks_island() {
+            // Hidden or clock-only for a fullscreen app: only follow the cursor to a screen without one.
             self.follow_cursor();
             return;
         }
@@ -2597,6 +2607,13 @@ pub fn load_startup_config() -> (Config, Option<config::ConfigError>) {
 /// How long the notch, opened from the dock, waits for the pointer.
 const DOCK_HOLD_MS: u64 = 5_000;
 
+/// Whether popups, expanding the island, Quick Controls and volume-key capture
+/// are allowed: blocked while paused or in fullscreen suppression (`Hidden` or
+/// clock-only `FullscreenClock`).
+fn allows_island_action(paused: bool, presence: Presence) -> bool {
+    !paused && !presence.blocks_island()
+}
+
 /// Whether the cursor poll runs: while the island shows, and while a
 /// fullscreen app hides it on one screen, so it can follow the cursor to another.
 fn polls(shown: bool, paused: bool, presence: Presence, follow: bool, monitors: usize) -> bool {
@@ -2658,6 +2675,16 @@ fn music_colour(live: Option<crate::config::Rgba>, on: bool, size: SizeClass) ->
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fullscreen_clock_suppresses_popups_expansion_controls_and_volume_keys() {
+        assert!(allows_island_action(false, Presence::Normal));
+        assert!(allows_island_action(false, Presence::Slim));
+        assert!(!allows_island_action(false, Presence::Hidden));
+        assert!(!allows_island_action(false, Presence::FullscreenClock));
+        assert!(!allows_island_action(true, Presence::Normal));
+        assert_eq!(controls_action(allows_island_action(false, Presence::FullscreenClock)), ControlsAction::WindowsQuickSettings);
+    }
 
     #[test]
     fn a_fullscreen_hidden_island_still_follows_the_cursor() {

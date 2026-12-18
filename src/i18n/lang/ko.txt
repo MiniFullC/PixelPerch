@@ -723,5 +723,6 @@ Centred	가운데
 From the top	위에서
 Icons on a side dock	측면 독의 아이콘
 Start at the top and add below, or centred along the side	위에서 시작해 아래에 추가하거나 측면을 따라 가운데 정렬
+Player doesn't report progress	플레이어가 재생 진행률을 제공하지 않습니다
 Always show clock in fullscreen	전체 화면에서도 시계 항상 표시
 Keeps the clock pill visible even when a fullscreen app is open	전체 화면 앱이 열려 있어도 시계 알약을 계속 표시합니다

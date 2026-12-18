@@ -414,6 +414,7 @@ PixelPerch isn't in that folder any more
 PixelPerch needs Windows 11.
 PixelPerch's controls on the island, or Windows' quick settings
 PixelPerch's own dock
+Player doesn't report progress
 Player to follow
 Pop up when Windows' banners are off
 Popup time

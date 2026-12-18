@@ -723,5 +723,6 @@ Centred	中央
 From the top	上から
 Icons on a side dock	サイドのDockのアイコン
 Start at the top and add below, or centred along the side	上から並べて下に追加、またはサイドに沿って中央に配置
+Player doesn't report progress	プレーヤーが再生位置を報告していません
 Always show clock in fullscreen	全画面でも時計を常に表示
 Keeps the clock pill visible even when a fullscreen app is open	全画面アプリ使用中も時計ピルを表示したままにします
