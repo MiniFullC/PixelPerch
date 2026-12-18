@@ -723,3 +723,5 @@ Centred	Centralizado
 From the top	No topo
 Icons on a side dock	Ícones em um dock lateral
 Start at the top and add below, or centred along the side	Começar no topo e adicionar embaixo, ou centralizar ao longo da lateral
+Show dock on flashing alerts	Mostrar o dock em alertas piscantes
+With Auto-hide on: keeps the dock pinned out while a window or tray icon flashes	Com ocultar automaticamente ativado, mantém o dock visível enquanto uma janela ou ícone piscar

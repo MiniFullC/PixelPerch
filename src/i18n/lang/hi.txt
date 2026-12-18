@@ -723,3 +723,5 @@ Centred	केंद्रित
 From the top	ऊपर से
 Icons on a side dock	किनारे के डॉक पर आइकन
 Start at the top and add below, or centred along the side	ऊपर से शुरू करें और नीचे जोड़ें, या किनारे के साथ केंद्र में रखें
+Show dock on flashing alerts	अलर्ट चमकने पर डॉक दिखाएँ और पिन रखें
+With Auto-hide on: keeps the dock pinned out while a window or tray icon flashes	ऑटो-हाइड चालू होने पर, विंडो या ट्रे आइकन चमकने तक डॉक बाहर दिखता रहेगा

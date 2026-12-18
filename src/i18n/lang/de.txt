@@ -723,3 +723,5 @@ Centred	Zentriert
 From the top	Oben
 Icons on a side dock	Symbole an der Seite des Docks
 Start at the top and add below, or centred along the side	Oben beginnen und unten anfügen, oder an der Seite zentrieren
+Show dock on flashing alerts	Dock bei blinkenden Benachrichtigungen einblenden
+With Auto-hide on: keeps the dock pinned out while a window or tray icon flashes	Bei aktivem automatischem Ausblenden bleibt das Dock sichtbar, solange ein Fenster oder Tray-Symbol blinkt

@@ -723,3 +723,5 @@ Centred	По центру
 From the top	Сверху
 Icons on a side dock	Значки на боковой панели
 Start at the top and add below, or centred along the side	Начинать сверху и добавлять ниже, или выравнивать по центру вдоль края
+Show dock on flashing alerts	Показывать док при мигающих уведомлениях
+With Auto-hide on: keeps the dock pinned out while a window or tray icon flashes	При автоскрытии удерживает док открытым, пока мигает окно или значок в трее

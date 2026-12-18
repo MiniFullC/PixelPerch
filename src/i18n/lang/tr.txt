@@ -723,3 +723,5 @@ Centred	Ortada
 From the top	Üstte
 Icons on a side dock	Dikey dock'ta simgeler
 Start at the top and add below, or centred along the side	Üstten başlar, yenileri altına eklenir; ya da kenarın ortasında durur
+Show dock on flashing alerts	Yanıp sönen uyarılarda dock u göster
+With Auto-hide on: keeps the dock pinned out while a window or tray icon flashes	Otomatik gizleme açıkken bir pencere veya tepsi simgesi yanıp söndüğü sürece dock görünür kalır

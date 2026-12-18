@@ -472,6 +472,7 @@ Shape
 Show Windows taskbar
 Show Windows' taskbar
 Show desktop
+Show dock on flashing alerts
 Show hidden icons
 Show it
 Show notch
@@ -669,6 +670,7 @@ Windows' search isn't running, so files are left out
 Wired
 With Auto-hide off: maximised windows fill the screen
 With Auto-hide on
+With Auto-hide on: keeps the dock pinned out while a window or tray icon flashes
 With more than one screen
 Without it, right-click the island for Settings and Quit
 Without it, the strip lights up only under the pointer

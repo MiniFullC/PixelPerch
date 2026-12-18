@@ -299,7 +299,7 @@ pub struct Bar {
     /// Whether it makes way for windows (see `hide`).
     pub hiding: Hiding,
     /// Sliding into its edge; the window becomes a strip when it ends.
-    tucking: bool,
+    pub(super) tucking: bool,
     /// The pointer is pushing against its edge; `TIMER_EDGE` runs.
     pub edge_touched: bool,
     pub side: Side,

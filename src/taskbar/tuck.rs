@@ -157,7 +157,8 @@ impl Host {
             let here: Vec<Seen> = windows.iter().filter(|(id, s)| *id == screen.id || monitors::is_desktop(&s.class)).map(|(_, s)| s.clone()).collect();
             let cover = cover_of(&here, screen.rect, dock, self.cfg.hiding(), game);
             let busy = self.in_use(i);
-            let next = self.bars[i].hiding.set_cover(cover, busy).set_panel(panel_here(&screen.id), busy);
+            let alert = self.cfg.show_on_flash && self.bar_groups(i).iter().any(|g| g.flashing);
+            let next = self.bars[i].hiding.set_cover(cover, busy).set_panel(panel_here(&screen.id), busy).set_alert(alert);
             self.apply_hiding(i, next);
             let full = wants_full(self.cfg.width, here.iter().any(|s| s.maximised));
             if self.bars[i].full != full {
@@ -240,7 +241,7 @@ impl Host {
     /// every move would keep the dock away for as long as it pushes.
     pub(super) fn on_edge_touch(&mut self, i: usize) {
         let b = &mut self.bars[i];
-        if !b.edge_touched && b.hiding.place() == Place::Tucked && pointer_in(b.strip()) {
+        if !b.tucking && !b.edge_touched && b.hiding.place() == Place::Tucked && pointer_in(b.strip()) {
             b.edge_touched = unsafe { SetTimer(Some(b.hwnd), TIMER_EDGE, EDGE_MS, None) } != 0;
         }
     }

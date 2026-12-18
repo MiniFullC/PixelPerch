@@ -723,3 +723,5 @@ Centred	가운데
 From the top	위에서
 Icons on a side dock	측면 독의 아이콘
 Start at the top and add below, or centred along the side	위에서 시작해 아래에 추가하거나 측면을 따라 가운데 정렬
+Show dock on flashing alerts	알림 깜빡임 시 독 표시 및 고정
+With Auto-hide on: keeps the dock pinned out while a window or tray icon flashes	자동 숨김이 켜진 상태에서 창이나 트레이 아이콘이 깜빡이는 동안 독을 표시합니다

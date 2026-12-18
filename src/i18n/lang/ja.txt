@@ -723,3 +723,5 @@ Centred	中央
 From the top	上から
 Icons on a side dock	サイドのDockのアイコン
 Start at the top and add below, or centred along the side	上から並べて下に追加、またはサイドに沿って中央に配置
+Show dock on flashing alerts	点滅通知時にドックを表示して固定
+With Auto-hide on: keeps the dock pinned out while a window or tray icon flashes	自動非表示がオンのとき、ウィンドウやトレイアイコンが点滅している間ドックを表示し続けます

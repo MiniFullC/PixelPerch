@@ -83,6 +83,8 @@ pub struct Hiding {
     /// Start or Search is open: the dock is out with it, as Windows' own
     /// taskbar is, even over a game.
     panel: bool,
+    /// A flashing taskbar window or tray icon pins an auto-hidden dock out.
+    alert: bool,
 }
 
 impl Hiding {
@@ -92,7 +94,7 @@ impl Hiding {
         }
         match self.cover {
             Cover::Clear => Place::Out,
-            Cover::Window if self.called => Place::Out,
+            Cover::Window if self.called || self.alert => Place::Out,
             Cover::Window => Place::Tucked,
             Cover::Fullscreen => Place::Gone,
         }
@@ -101,7 +103,7 @@ impl Hiding {
     /// Whether the dock is out over a window, and so must notice the
     /// pointer leaving.
     pub fn watching(&self) -> bool {
-        self.cover == Cover::Window && self.called && !self.panel
+        self.cover == Cover::Window && self.called && !self.panel && !self.alert
     }
 
     /// The windows changed. A dock in use (`busy`: the pointer is on it, or
@@ -121,6 +123,16 @@ impl Hiding {
         }
         let called = if open { self.called } else { self.cover == Cover::Window && busy };
         Hiding { panel: open, called, away: 0, ..self }
+    }
+
+    /// A flashing alert started or ended; ending hands off to `watching`
+    /// so brief gaps never bounce the dock.
+    pub fn set_alert(self, on: bool) -> Hiding {
+        if on == self.alert {
+            return self;
+        }
+        let called = if on { self.called } else { self.cover == Cover::Window };
+        Hiding { alert: on, called, away: 0, ..self }
     }
 
     /// The pointer pushed against the edge.
@@ -331,6 +343,18 @@ mod tests {
             // Closed with the pointer away: the dock goes back.
             assert_eq!(open.set_panel(false, false).place(), h.place(), "{cover:?}");
         }
+    }
+
+    #[test]
+    fn a_flashing_alert_pins_a_tucked_dock_out_then_tucks_smoothly() {
+        let tucked = Hiding::default().set_cover(Cover::Window, false);
+        assert_eq!(tucked.place(), Place::Tucked);
+        let alerting = tucked.set_alert(true);
+        assert_eq!((alerting.place(), alerting.watching()), (Place::Out, false));
+        let cleared = alerting.set_alert(false);
+        assert_eq!((cleared.place(), cleared.watching()), (Place::Out, true));
+        assert_eq!(cleared.look(false).place(), Place::Out);
+        assert_eq!(cleared.look(false).look(false).place(), Place::Tucked);
     }
 
     #[test]

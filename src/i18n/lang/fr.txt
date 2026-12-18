@@ -723,3 +723,5 @@ Centred	Centré
 From the top	En haut
 Icons on a side dock	Icônes sur un dock latéral
 Start at the top and add below, or centred along the side	Commencer en haut et ajouter en dessous, ou centrer le long du côté
+Show dock on flashing alerts	Afficher le dock lors des alertes clignotantes
+With Auto-hide on: keeps the dock pinned out while a window or tray icon flashes	Avec le masquage automatique activé, garde le dock affiché tant qu'une fenêtre ou icône clignote

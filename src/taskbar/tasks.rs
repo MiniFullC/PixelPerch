@@ -169,7 +169,8 @@ pub struct TaskList {
     pins: Vec<PinKeys>,
     /// Task windows in the order they arrived.
     windows: Vec<TaskWindow>,
-    flashing: Vec<isize>,
+    /// Flashing windows paired with the tick ms of their latest HSHELL_FLASH.
+    flashing: Vec<(isize, u64)>,
     active: Option<isize>,
     /// The order the person gave unpinned apps (group keys); the rest
     /// follow as they arrive.
@@ -235,7 +236,7 @@ impl TaskList {
         if self.windows.len() == before {
             return false;
         }
-        self.flashing.retain(|h| *h != hwnd);
+        self.flashing.retain(|(h, _)| *h != hwnd);
         if self.active == Some(hwnd) {
             self.active = None;
         }
@@ -248,20 +249,38 @@ impl TaskList {
         let mut changed = self.active != hwnd;
         self.active = hwnd;
         if let Some(h) = hwnd
-            && self.flashing.contains(&h)
+            && self.flashing.iter().any(|(x, _)| *x == h)
         {
-            self.flashing.retain(|x| *x != h);
+            self.flashing.retain(|(x, _)| *x != h);
             self.mark_flashing();
             changed = true;
         }
         changed
     }
 
-    pub fn flash(&mut self, hwnd: isize) -> bool {
-        if self.flashing.contains(&hwnd) || !self.windows.iter().any(|w| w.hwnd == hwnd) {
+    pub fn flash(&mut self, hwnd: isize, now_ms: u64) -> bool {
+        if !self.windows.iter().any(|w| w.hwnd == hwnd) {
             return false;
         }
-        self.flashing.push(hwnd);
+        if let Some((_, at)) = self.flashing.iter_mut().find(|(h, _)| *h == hwnd) {
+            *at = now_ms;
+            return false;
+        }
+        self.flashing.push((hwnd, now_ms));
+        self.mark_flashing();
+        true
+    }
+
+    /// Clears a window's flash on a plain HSHELL_REDRAW once `min_age_ms` has
+    /// passed since its last HSHELL_FLASH, avoiding bounces during active flashes.
+    pub fn clear_flash_if_stale(&mut self, hwnd: isize, now_ms: u64, min_age_ms: u64) -> bool {
+        let Some(pos) = self.flashing.iter().position(|(h, _)| *h == hwnd) else {
+            return false;
+        };
+        if now_ms.saturating_sub(self.flashing[pos].1) < min_age_ms {
+            return false;
+        }
+        self.flashing.remove(pos);
         self.mark_flashing();
         true
     }
@@ -351,7 +370,7 @@ impl TaskList {
 
     fn mark_flashing(&mut self) {
         for g in &mut self.groups {
-            g.flashing = g.windows.iter().any(|h| self.flashing.contains(h));
+            g.flashing = g.windows.iter().any(|h| self.flashing.iter().any(|(f, _)| f == h));
         }
     }
 }
@@ -695,12 +714,22 @@ mod tests {
     fn flashing_stops_when_the_window_is_activated() {
         let mut t = TaskList::new();
         t.upsert(w(1, "C:\\a.exe", None));
-        assert!(t.flash(1));
+        assert!(t.flash(1, 1000));
         assert!(t.groups()[0].flashing);
         assert!(t.set_active(Some(1)));
         assert!(!t.groups()[0].flashing);
         assert_eq!(t.active(), Some(1));
-        assert!(!t.flash(42));
+        assert!(!t.flash(42, 1000));
+    }
+
+    #[test]
+    fn flashing_stops_on_stale_redraw() {
+        let mut t = TaskList::new();
+        t.upsert(w(1, r"C:\a.exe", None));
+        assert!(t.flash(1, 1000));
+        assert!(!t.clear_flash_if_stale(1, 1200, 1800));
+        assert!(t.clear_flash_if_stale(1, 3000, 1800));
+        assert!(!t.groups()[0].flashing);
     }
 
     #[test]

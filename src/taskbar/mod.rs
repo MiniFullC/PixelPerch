@@ -63,7 +63,7 @@ use windows::Win32::System::SystemServices::{GUID_ACDC_POWER_SOURCE, GUID_BATTER
 use windows::Win32::UI::Input::KeyboardAndMouse::{TME_HOVER, TME_LEAVE, TRACKMOUSEEVENT, TRACKMOUSEEVENT_FLAGS, TrackMouseEvent, VK_LWIN};
 
 use windows::Win32::UI::WindowsAndMessaging::{
-    DEVICE_NOTIFY_WINDOW_HANDLE, HSHELL_GETMINRECT, HWND_BROADCAST, KillTimer, PBT_POWERSETTINGCHANGE, PostMessageW, RegisterWindowMessageW, SPI_SETWORKAREA, SetTimer, WM_CLOSE, WM_SETTINGCHANGE, WM_LBUTTONUP, WM_MBUTTONUP,
+    DEVICE_NOTIFY_WINDOW_HANDLE, GetForegroundWindow, HSHELL_GETMINRECT, HWND_BROADCAST, IsIconic, KillTimer, PBT_POWERSETTINGCHANGE, PostMessageW, RegisterWindowMessageW, SPI_SETWORKAREA, SetTimer, WM_CLOSE, WM_SETTINGCHANGE, WM_LBUTTONUP, WM_MBUTTONUP,
     WM_CAPTURECHANGED, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_POWERBROADCAST, WM_RBUTTONUP, WM_TIMER,
 };
 
@@ -116,6 +116,8 @@ const TIMER_NET_LIVE: usize = 16;
 /// On the "^" flyout: looks whether an icon's menu is still open.
 const TIMER_TRAY_MENU: usize = 17;
 const LANG_MS: u32 = 300;
+/// Grace window before a plain HSHELL_REDRAW clears a window's flash.
+const FLASH_REDRAW_GRACE_MS: u64 = 1800;
 const DEAD_MS: u32 = 1000;
 /// How many looks: a big app can take a few seconds to end.
 const DEAD_LOOKS: u32 = 4;
@@ -1119,7 +1121,11 @@ impl Host {
                 self.on_window(w);
                 self.look_again();
             }
-            Some(ShellEvent::Redraw(w)) => self.on_window(w),
+            Some(ShellEvent::Redraw(w)) => {
+                self.on_window(w);
+                let now = buttons::now_ms();
+                self.update_tasks(|t| t.clear_flash_if_stale(w, now, FLASH_REDRAW_GRACE_MS));
+            }
             Some(ShellEvent::Destroyed(w)) => self.update_tasks(|t| t.remove(w)),
             // Our own dock, menus and flyouts coming forward change nothing.
             Some(ShellEvent::Activated(Some(h))) if self.is_ours(h) => {}
@@ -1135,7 +1141,16 @@ impl Host {
                 self.redraw_all();
                 self.look_again();
             }
-            Some(ShellEvent::Flash(w)) => self.update_tasks(|t| t.flash(w)),
+            Some(ShellEvent::Flash(w)) => {
+                let live_front = unsafe { GetForegroundWindow().0 as isize == w && !IsIconic(HWND(w as *mut _)).as_bool() };
+                if !live_front {
+                    if self.tasks.window(w).is_none() {
+                        self.on_window(w);
+                    }
+                    let now = buttons::now_ms();
+                    self.update_tasks(|t| t.flash(w, now));
+                }
+            }
             Some(ShellEvent::Language) => {
                 // The front app may take its new language a moment later.
                 self.refresh_lang();

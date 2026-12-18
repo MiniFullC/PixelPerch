@@ -601,6 +601,8 @@ pub struct TaskbarCfg {
     pub under: bool,
     /// When it hides, with `autohide` on.
     pub hide: BarHide,
+    /// With `autohide` on: keep the dock pinned out while a window or tray icon flashes.
+    pub show_on_flash: bool,
     pub apps: BarApps,
     /// Which screens show the tray icons and "^" button (#112).
     pub tray: BarMonitors,
@@ -669,6 +671,7 @@ impl Default for TaskbarCfg {
             autohide: true,
             under: false,
             hide: BarHide::Maximized,
+            show_on_flash: false,
             apps: BarApps::All,
             tray: BarMonitors::Primary,
             badges: true,

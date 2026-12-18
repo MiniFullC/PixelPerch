@@ -723,3 +723,5 @@ Centred	居中
 From the top	顶部
 Icons on a side dock	侧边程序坞上的图标
 Start at the top and add below, or centred along the side	从顶部开始并向下添加，或沿侧边居中
+Show dock on flashing alerts	有消息闪动时弹出并固定任务栏
+With Auto-hide on: keeps the dock pinned out while a window or tray icon flashes	开启自动隐藏时：窗口或托盘图标闪动期间自动弹出固定，消息消除后恢复隐藏
