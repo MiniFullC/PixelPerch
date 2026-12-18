@@ -659,7 +659,7 @@ impl Panel for MusicPanel {
                 self.refresh_volume();
                 true
             }
-            AppEvent::Volume { level, muted } => {
+            AppEvent::Volume { level, muted, .. } => {
                 // The master volume moved; the row shows the player's own
                 // level when it has one, and that did not change.
                 if self.volume_key.is_some() {

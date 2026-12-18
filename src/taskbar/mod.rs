@@ -425,7 +425,7 @@ pub fn on_event(e: &AppEvent) {
             run(Deferred::Mic);
             run(Deferred::Sound(None));
         }
-        AppEvent::Volume { level, muted } => run(Deferred::Sound(Some((*level, *muted)))),
+        AppEvent::Volume { level, muted, .. } => run(Deferred::Sound(Some((*level, *muted)))),
         AppEvent::Notifications(all) => {
             // An app turned off in Windows gets no badge either.
             use crate::notifications::windows_settings::{Allowed, for_app};

@@ -1550,7 +1550,7 @@ impl App {
                     a.rebind();
                 }
             }
-            AppEvent::Volume { level, muted } if self.cfg.current.popups.volume => {
+            AppEvent::Volume { level, muted, popup: true } if self.cfg.current.popups.volume => {
                 self.push_popup(PopupKind::Volume { level, muted });
             }
             AppEvent::MicMuted(m) if self.cfg.current.popups.mic => self.push_popup(PopupKind::Mic(m)),
