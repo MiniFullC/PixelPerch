@@ -192,6 +192,14 @@ impl Sound {
     }
 }
 
+/// Live drag feedback for a task button or tray icon on this dock.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DragVisual {
+    pub hit: BarHit,
+    /// Pointer coordinate along the dock axis (DIPs).
+    pub pos: f32,
+}
+
 /// Everything a dock shows, built by the host for each draw.
 pub struct BarScene {
     /// (time, date), when the dock has a clock.
@@ -229,6 +237,8 @@ pub struct BarScene {
     pub desktop: bool,
     /// Its short line; without it the strip shows only under the pointer.
     pub desktop_line: bool,
+    /// Currently dragged task button or tray icon on this bar.
+    pub drag: Option<DragVisual>,
 }
 
 impl BarScene {
@@ -395,8 +405,9 @@ fn rest_swell() -> f32 {
     Lens::full(0.0).swell()
 }
 
-/// How much more the dock grows under the pointer (DIP), fully in.
-const BUMP: f32 = 4.0;
+/// How much more the dock grows under the pointer (DIP): 0 keeps the bar
+/// steady on hover since `rest_swell()` already reserves room for zoomed icons.
+const BUMP: f32 = 0.0;
 
 /// The dock's bump for `lens`, in step with its effect.
 fn bump(lens: &Lens) -> f32 {
@@ -705,7 +716,9 @@ impl Bar {
 
     /// The next frame of the effect under the pointer.
     pub fn draw_lens(&mut self, dev: &RenderDevice, text: &TextCache, theme: &Theme) {
-        self.lay_out();
+        if BUMP != 0.0 {
+            self.lay_out();
+        }
         self.repaint(dev, text, theme);
         // The icons moved as they grew: the highlight goes with its own,
         // never staying on the spot it was first put (a fast pointer).
@@ -796,7 +809,7 @@ impl Bar {
         let s = self.monitor.scale;
         let vertical = self.side.is_vertical();
         // It glides straight to the size its icon is growing to.
-        let full = self.lens.on.then(|| self.thick + rest_swell() + BUMP);
+        let full = (self.lens.on && BUMP != 0.0).then(|| self.thick + rest_swell() + BUMP);
         let cell = part.and_then(|hv| self.hits.iter().find(|(_, h)| *h == hv)).map(|(r, hit)| {
             let cell = match full {
                 Some(t) if vertical => RectF { x: 0.0, w: t, ..*r },
@@ -804,7 +817,7 @@ impl Bar {
                 None => *r,
             };
             let app = matches!(hit, BarHit::Start | BarHit::Search | BarHit::Task(_));
-            let grows = app && full.is_some();
+            let grows = app && self.lens.on;
             let r = match hit {
                 BarHit::Tray(_) | BarHit::Chevron | BarHit::Mic | BarHit::Sound | BarHit::Quick
                 | BarHit::Battery | BarHit::Clock | BarHit::Lang | BarHit::Net => tray_highlight(cell, self.side),
@@ -990,8 +1003,32 @@ fn paint(p: &mut Painter, parts: &DockParts, body: RectF, scene: &BarScene, look
     if let Some(cell) = parts.search {
         p.icon(GLYPH_SEARCH, cell, SEARCH_ICON * look.zoom(cell), theme.text);
     }
-    for (cell, t) in parts.tasks.iter().zip(&scene.tasks) {
-        task(p, *cell, t, scene.accent, look);
+    let drag_task = match scene.drag {
+        Some(DragVisual { hit: BarHit::Task(idx), pos }) if idx < parts.tasks.len() && idx < scene.tasks.len() => Some((idx, pos)),
+        _ => None,
+    };
+    for (idx, (cell, t)) in parts.tasks.iter().zip(&scene.tasks).enumerate() {
+        if drag_task.is_some_and(|(di, _)| di == idx) {
+            let slot = highlight_rect(*cell, side, look.icons);
+            p.round_rect(slot, HIGHLIGHT_RADIUS, Rgba(scene.accent.0, scene.accent.1, scene.accent.2, 0x26));
+        } else {
+            task(p, *cell, t, scene.accent, look);
+        }
+    }
+    if let Some((idx, pos)) = drag_task {
+        let base = parts.tasks[idx];
+        let first = parts.tasks[0];
+        let last = *parts.tasks.last().unwrap_or(&base);
+        let floating = if side.is_vertical() {
+            let y = (pos - base.h / 2.0).clamp(first.y, last.y);
+            RectF { y, ..base }
+        } else {
+            let x = (pos - base.w / 2.0).clamp(first.x, last.x);
+            RectF { x, ..base }
+        };
+        let halo = highlight_rect(floating, side, look.icons * 1.06);
+        p.round_rect(halo, HIGHLIGHT_RADIUS, Rgba(theme.text.0, theme.text.1, theme.text.2, 0x28));
+        task(p, floating, &scene.tasks[idx], scene.accent, look);
     }
     if let Some(more) = parts.more {
         p.icon(GLYPH_MORE, more, ICON * 0.75 * look.icons, theme.text);
@@ -1009,9 +1046,31 @@ fn paint(p: &mut Painter, parts: &DockParts, body: RectF, scene: &BarScene, look
     if let (Some(cell), Some(open)) = (parts.chevron, scene.chevron) {
         p.icon(chevron_glyph(side, open), cell, CHEVRON, theme.text);
     }
-    for (cell, bmp) in parts.tray.iter().zip(&scene.tray) {
-        if let Some(bmp) = bmp {
+    let drag_tray = match scene.drag {
+        Some(DragVisual { hit: BarHit::Tray(idx), pos }) if idx < parts.tray.len() && idx < scene.tray.len() => Some((idx, pos)),
+        _ => None,
+    };
+    for (idx, (cell, bmp)) in parts.tray.iter().zip(&scene.tray).enumerate() {
+        if drag_tray.is_some_and(|(di, _)| di == idx) {
+            p.round_rect(tray_highlight(*cell, side), HIGHLIGHT_RADIUS, Rgba(scene.accent.0, scene.accent.1, scene.accent.2, 0x28));
+        } else if let Some(bmp) = bmp {
             p.crisp_image(bmp, centred(*cell, TRAY_ICON));
+        }
+    }
+    if let Some((idx, pos)) = drag_tray {
+        let base = parts.tray[idx];
+        let first = parts.tray[0];
+        let last = *parts.tray.last().unwrap_or(&base);
+        let floating = if side.is_vertical() {
+            let y = (pos - base.h / 2.0).clamp(first.y, last.y);
+            RectF { y, ..base }
+        } else {
+            let x = (pos - base.w / 2.0).clamp(first.x, last.x);
+            RectF { x, ..base }
+        };
+        p.round_rect(tray_highlight(floating, side), HIGHLIGHT_RADIUS, Rgba(theme.text.0, theme.text.1, theme.text.2, 0x2A));
+        if let Some(bmp) = &scene.tray[idx] {
+            p.crisp_image(bmp, centred(floating, TRAY_ICON));
         }
     }
     if let (Some(cell), Some(m)) = (parts.mic, scene.mic) {
@@ -1389,7 +1448,7 @@ mod tests {
             lang: Some(super::super::lang::LangLabel { lang: "ZHO".into(), region: "CN".into() }),
             battery: Some((80, true)), net: Some(Net::Wired), net_rates: Some((1.0, 2.0)),
             sound: Some(Sound::of(0.5, false)), quick: true, tray: vec![None], chevron: Some(false),
-            desktop: true, desktop_line: true,
+            desktop: true, desktop_line: true, drag: None,
             tasks: vec![TaskCell { icon: None, large: None, running: true, active: false, flashing: false, badge: None }],
         };
         let main = make().with_tray(true);
@@ -1599,6 +1658,7 @@ mod tests {
                 chevron: Some(false),
                 desktop: true,
                 desktop_line: true,
+                drag: None,
             };
             let look = Look { theme: &theme, side: Side::Bottom, lens, hair: 0.5, icons: 1.0, radius: DOCK_RADIUS };
             paint(p, &parts, RectF { x: 0.0, y: h - thick, w, h: thick }, &scene, &look);

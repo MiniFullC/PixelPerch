@@ -793,6 +793,7 @@ impl Host {
             chevron,
             desktop: self.cfg.desktop,
             desktop_line: self.cfg.desktop_line,
+            drag: self.drag_visual(i),
         }.with_tray(self.bar_has_tray(i))
     }
 
@@ -1093,10 +1094,18 @@ impl Host {
             Some(l) => {
                 self.bars[i].lens = l;
                 self.bars[i].draw_lens(&self.dev, &self.text, &self.theme);
+                if self.bar_has_tray(i) && self.hover.is_some_and(|(h, p)| h == self.bars[i].hwnd.0 as isize && matches!(p, BarHit::Tray(_))) {
+                    self.publish_tray_rects_for(Some(i));
+                }
             }
-            None => unsafe {
-                let _ = KillTimer(Some(self.bars[i].hwnd), TIMER_LENS);
-            },
+            None => {
+                unsafe {
+                    let _ = KillTimer(Some(self.bars[i].hwnd), TIMER_LENS);
+                }
+                if self.bar_has_tray(i) {
+                    self.publish_tray_rects_for(Some(i));
+                }
+            }
         }
     }
 
@@ -1232,9 +1241,9 @@ impl Host {
             WM_TIMER if wp.0 == TIMER_NET => self.on_speed_timer(),
             WM_TIMER if wp.0 == TIMER_NET_LIVE => self.on_live_timer(),
             // The end of a drag isn't a click.
-            WM_LBUTTONUP if self.end_press() => {}
+            WM_LBUTTONUP if self.end_press(true) => {}
             WM_CAPTURECHANGED => {
-                self.end_press();
+                self.end_press(false);
             }
             WM_TIMER if wp.0 == TIMER_LOOK => self.on_look_timer(hwnd),
             WM_TIMER if wp.0 == TIMER_EXPLORER => self.on_explorer_timer(hwnd),
@@ -1274,7 +1283,11 @@ impl Host {
                 } else if self.on_drag(i, x, y) {
                     return Some(LRESULT(0));
                 }
-                self.set_hover(i, self.bars[i].hit(x, y));
+                let hit = self.bars[i].hit(x, y);
+                self.set_hover(i, hit);
+                if let Some(BarHit::Tray(k)) = hit {
+                    self.hover_tray_move(i, k);
+                }
             }
             WM_MOUSELEAVE => self.on_bar_left(i),
             WM_MOUSEHOVER => self.on_bar_hover(i),
@@ -1340,7 +1353,9 @@ impl Host {
         if new == self.hover {
             return;
         }
+        let prev = self.hover;
         self.hover = new;
+        self.leave_tray_hover(prev, new);
         self.tip.hide();
         if new.is_some() {
             // Hover tracking ends with each hover: armed again per part.

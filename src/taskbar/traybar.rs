@@ -10,7 +10,7 @@ use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, GetForegroundWindow,
 
 use super::bar::{BarHit, TRAY_ICON, centred};
 use super::buttons::OpenFlyout;
-use super::flyout::{self, Flyout, FlyoutKind};
+use super::flyout::{self, Flyout, FlyoutKind, RowHit};
 use super::tray::click::{TrayClick, post_click};
 use super::tray::host::Icon;
 use super::tray::parse::TrayId;
@@ -39,6 +39,19 @@ pub(super) struct TrayView {
     bitmaps: HashMap<(TrayId, isize, i32), Option<ID2D1Bitmap1>>,
     /// The left button's next release ends a double click already sent.
     swallow_up: bool,
+    /// Last tray icon sent `WM_MOUSEMOVE` on hover, and when (ms since boot).
+    hover_sent: Option<(TrayId, u64)>,
+    /// Session fallback for icons whose Windows registry key doesn't exist yet.
+    promoted_overrides: HashMap<String, bool>,
+    /// Live cross-container drag preview (moving between "^" flyout and dock).
+    pub(super) preview: Option<TrayPreview>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct TrayPreview {
+    pub key: String,
+    pub promoted: bool,
+    pub slot: Option<usize>,
 }
 
 fn guid_of(id: TrayId) -> Option<u128> {
@@ -73,6 +86,39 @@ impl Host {
         self.cfg.tray_order = super::drag::tray_order_after(&dock, &more, &self.cfg.tray_order, in_more, from, to);
         self.refresh_tray();
         self.refresh_overflow();
+    }
+
+    /// Moves a tray icon between the dock (`promoted = true`) and the "^" overflow
+    /// flyout (`promoted = false`), syncing with Windows' `NotifyIconSettings`.
+    pub(super) fn set_tray_promoted(&mut self, icon: &Icon, promoted: bool, insert_at: Option<usize>) -> bool {
+        if !promoted && super::tray::windows_sign(icon.id) == Some(super::tray::Sign::Privacy) {
+            return false;
+        }
+        self.tray_view.settings = settings::read_settings();
+        let saved = settings::set_promoted(&mut self.tray_view.settings, guid_of(icon.id), icon.uid, &icon.exe, promoted);
+        let key = order_key(icon);
+        if saved {
+            self.tray_view.promoted_overrides.remove(&key);
+        } else {
+            self.tray_view.promoted_overrides.insert(key.clone(), promoted);
+        }
+        let mut dock: Vec<String> = self.tray_view.shown.iter().map(order_key).filter(|k| k != &key).collect();
+        let mut more: Vec<String> = self.tray_view.more.iter().map(order_key).filter(|k| k != &key).collect();
+        if promoted {
+            let at = insert_at.unwrap_or(dock.len()).min(dock.len());
+            dock.insert(at, key);
+        } else {
+            more.insert(0, key);
+        }
+        let mut all = [dock, more].concat();
+        let away: Vec<String> = self.cfg.tray_order.iter().filter(|k| !all.contains(k)).cloned().collect();
+        all.extend(away);
+        self.cfg.tray_order = all;
+        self.refresh_tray();
+        self.refresh_overflow();
+        self.redraw_tray_bars();
+        self.save_tray_order();
+        true
     }
 
     /// Windows' choice of icons may have changed (the person was just in
@@ -112,9 +158,34 @@ impl Host {
             view.ids = ids;
         }
         let s = &view.settings;
-        let (shown, more) = split_icons(&all, |i| settings::is_promoted(s, guid_of(i.id), i.uid, &i.exe));
-        let shown = in_order(shown, &self.cfg.tray_order);
-        let more = in_order(more, &self.cfg.tray_order);
+        let overrides = &view.promoted_overrides;
+        let preview = view.preview.as_ref();
+        let (shown, more) = split_icons(&all, |i| {
+            let key = order_key(i);
+            if let Some(p) = preview
+                && p.key == key
+            {
+                return p.promoted;
+            }
+            overrides
+                .get(&key)
+                .copied()
+                .unwrap_or_else(|| settings::is_promoted(s, guid_of(i.id), i.uid, &i.exe))
+        });
+        let mut shown = in_order(shown, &self.cfg.tray_order);
+        let mut more = in_order(more, &self.cfg.tray_order);
+        if let Some(p) = preview {
+            if p.promoted {
+                if let Some(from) = shown.iter().position(|ic| order_key(ic) == p.key) {
+                    let item = shown.remove(from);
+                    let to = p.slot.unwrap_or(shown.len()).min(shown.len());
+                    shown.insert(to, item);
+                }
+            } else if let Some(from) = more.iter().position(|ic| order_key(ic) == p.key) {
+                let item = more.remove(from);
+                more.insert(0, item);
+            }
+        }
         view.mic_use = shown.iter().find(|i| is_mic_sign(i.id)).map(|i| i.tip.clone());
         view.shown = shown;
         view.more = more;
@@ -178,9 +249,17 @@ impl Host {
         let Some(t) = &self.tray else { return };
         let mut rects = Vec::new();
         let target = bar.filter(|&i| i < self.bars.len() && self.bar_has_tray(i)).or_else(|| self.main_bar());
+        let push_rect = |rects: &mut Vec<(TrayId, RectI)>, ic: &Icon, r: RectI| {
+            rects.push((ic.id, r));
+            if matches!(ic.id, TrayId::Guid(_)) {
+                rects.push((TrayId::Window(ic.hwnd, ic.uid), r));
+            }
+        };
         if let Some(i) = target {
             for (k, ic) in self.tray_view.shown.iter().enumerate() {
-                rects.extend(self.bars[i].part_on_screen(BarHit::Tray(k)).map(|r| (ic.id, r)));
+                if let Some(r) = self.bars[i].part_on_screen(BarHit::Tray(k)) {
+                    push_rect(&mut rects, ic, r);
+                }
             }
         }
         if let Some(f) = self.flyout.as_ref().filter(|f| f.flyout.kind == FlyoutKind::TrayOverflow) {
@@ -189,7 +268,7 @@ impl Host {
                 let (s, px) = (f.flyout.scale(), |v: f32, s: f32| (v * s).round() as i32);
                 for (c, ic) in flyout::overflow_cells(f.tray.len()).iter().zip(&f.tray) {
                     let r = RectI { left: win.left + px(c.x, s), top: win.top + px(c.y, s), right: win.left + px(c.x + c.w, s), bottom: win.top + px(c.y + c.h, s) };
-                    rects.push((ic.id, r));
+                    push_rect(&mut rects, ic, r);
                 }
             }
         }
@@ -384,6 +463,56 @@ impl Host {
         self.tip.update(&self.dev, &self.text, &self.theme, &words, anchor, &mon, self.side);
     }
 
+    /// Forwards pointer motion on dock `i`'s tray icon `k` immediately so apps
+    /// show their hover popups without waiting for `WM_MOUSEHOVER`.
+    pub(super) fn hover_tray_move(&mut self, i: usize, k: usize) {
+        if self.flyout.is_some() || self.press.is_some() {
+            return;
+        }
+        let Some(ic) = self.tray_view.shown.get(k).cloned() else { return };
+        let now = super::buttons::now_ms();
+        if self.tray_view.hover_sent.is_some_and(|(id, at)| id == ic.id && now.saturating_sub(at) < TRAY_MOVE_MS) {
+            return;
+        }
+        self.tray_view.hover_sent = Some((ic.id, now));
+        self.publish_tray_rects_for(Some(i));
+        post_click(&ic, TrayClick::Hover, cursor());
+    }
+
+    /// Tells a tray icon that the pointer left it (`NIN_POPUPCLOSE` for v4 icons).
+    pub(super) fn leave_tray_hover(&mut self, prev: Option<(isize, BarHit)>, next: Option<(isize, BarHit)>) {
+        if prev == next {
+            return;
+        }
+        if let Some((_, BarHit::Tray(k))) = prev {
+            self.tray_view.hover_sent = None;
+            if let Some(ic) = self.tray_view.shown.get(k).cloned() {
+                post_click(&ic, TrayClick::PopupClose, cursor());
+            }
+        }
+    }
+
+    /// Forwards pointer motion/leave for icons inside the "^" overflow flyout.
+    pub(super) fn overflow_hover(&mut self, bar: usize, prev: Option<RowHit>, next: Option<RowHit>) {
+        if prev != next
+            && let Some(RowHit::Open(k)) = prev
+        {
+            self.tray_view.hover_sent = None;
+            if let Some(ic) = self.flyout.as_ref().and_then(|f| f.tray.get(k)).cloned() {
+                post_click(&ic, TrayClick::PopupClose, cursor());
+            }
+        }
+        let Some(RowHit::Open(k)) = next else { return };
+        let Some(ic) = self.flyout.as_ref().and_then(|f| f.tray.get(k)).cloned() else { return };
+        let now = super::buttons::now_ms();
+        if self.tray_view.hover_sent.is_some_and(|(id, at)| id == ic.id && now.saturating_sub(at) < TRAY_MOVE_MS) {
+            return;
+        }
+        self.tray_view.hover_sent = Some((ic.id, now));
+        self.publish_tray_rects_for(Some(bar));
+        post_click(&ic, TrayClick::Hover, cursor());
+    }
+
     /// The pointer has rested on a part of dock `i`: its tip (and, on a tray
     /// icon, the hover its app may want).
     pub(super) fn on_bar_hover(&mut self, i: usize) {
@@ -402,6 +531,7 @@ impl Host {
                 Some(ic) => {
                     self.publish_tray_rects_for(Some(i));
                     post_click(&ic, TrayClick::Hover, cursor());
+                    post_click(&ic, TrayClick::PopupOpen, cursor());
                     ic.tip
                 }
                 None => String::new(),
@@ -447,6 +577,8 @@ fn sound_words(volume: Option<(f32, bool)>) -> String {
     }
 }
 
+/// Minimum interval between repeated `WM_MOUSEMOVE` forwards to the same tray icon.
+const TRAY_MOVE_MS: u64 = 32;
 /// How often an icon's open menu is looked for.
 const TRAY_MENU_MS: u32 = 150;
 /// How long an app may take to put up its menu.

@@ -14,6 +14,8 @@ pub enum TrayClick {
     Right,
     Double,
     Hover,
+    PopupOpen,
+    PopupClose,
 }
 
 const WM_MOUSEMOVE: usize = 0x200;
@@ -24,6 +26,8 @@ const WM_RBUTTONDOWN: usize = 0x204;
 const WM_RBUTTONUP: usize = 0x205;
 const WM_CONTEXTMENU: usize = 0x7B;
 const NIN_SELECT: usize = 0x400;
+const NIN_POPUPOPEN: usize = 0x406;
+const NIN_POPUPCLOSE: usize = 0x407;
 /// From this version on, icons also get `NIN_SELECT` and `WM_CONTEXTMENU`.
 pub(super) const VERSION_3: u32 = 3;
 /// Icons at this version get the pointer and their id with each message.
@@ -37,6 +41,8 @@ pub fn callback_messages(version: u32, click: TrayClick, uid: u32, x: i16, y: i1
         TrayClick::Right => vec![WM_RBUTTONDOWN, WM_RBUTTONUP, WM_CONTEXTMENU],
         TrayClick::Double => vec![WM_LBUTTONDBLCLK, WM_LBUTTONUP],
         TrayClick::Hover => vec![WM_MOUSEMOVE],
+        TrayClick::PopupOpen => if v4 { vec![NIN_POPUPOPEN] } else { Vec::new() },
+        TrayClick::PopupClose => if v4 { vec![NIN_POPUPCLOSE] } else { Vec::new() },
     };
     if version < VERSION_3 {
         // Older icons get only the mouse messages.
@@ -58,13 +64,19 @@ pub fn post_click(icon: &Icon, click: TrayClick, anchor: (i32, i32)) -> bool {
     if icon.callback == 0 {
         return true;
     }
-    // The app may bring its own menu or window to the front.
-    let mut pid = 0u32;
-    unsafe {
-        GetWindowThreadProcessId(hwnd, Some(&mut pid));
-        let _ = AllowSetForegroundWindow(pid);
+    let msgs = callback_messages(icon.version, click, icon.uid, anchor.0 as i16, anchor.1 as i16);
+    if msgs.is_empty() {
+        return true;
     }
-    for (wp, lp) in callback_messages(icon.version, click, icon.uid, anchor.0 as i16, anchor.1 as i16) {
+    if click != TrayClick::PopupClose {
+        // The app may bring its own menu or window to the front.
+        let mut pid = 0u32;
+        unsafe {
+            GetWindowThreadProcessId(hwnd, Some(&mut pid));
+            let _ = AllowSetForegroundWindow(pid);
+        }
+    }
+    for (wp, lp) in msgs {
         if let Err(e) = unsafe { PostMessageW(Some(hwnd), icon.callback, WPARAM(wp), LPARAM(lp)) } {
             if e.code() == E_ACCESSDENIED {
                 log::debug("tray click blocked (admin app)");
@@ -114,5 +126,13 @@ mod tests {
     fn a_pointer_left_of_the_main_screen_keeps_its_sign() {
         let (wp, _) = callback_messages(4, TrayClick::Hover, 1, -5, 7)[0];
         assert_eq!(((wp & 0xFFFF) as u16 as i16, (wp >> 16) as u16 as i16), (-5, 7));
+    }
+
+    #[test]
+    fn popup_open_and_close_only_go_to_version_4_icons() {
+        assert_eq!(callback_messages(4, TrayClick::PopupOpen, 2, 10, 20), vec![(10 | (20 << 16), 0x406 | (2 << 16))]);
+        assert_eq!(callback_messages(4, TrayClick::PopupClose, 2, 10, 20), vec![(10 | (20 << 16), 0x407 | (2 << 16))]);
+        assert!(callback_messages(3, TrayClick::PopupOpen, 2, 10, 20).is_empty());
+        assert!(callback_messages(0, TrayClick::PopupClose, 2, 10, 20).is_empty());
     }
 }

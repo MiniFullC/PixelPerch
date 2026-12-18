@@ -1030,8 +1030,11 @@ impl Host {
         };
         match msg {
             WM_LBUTTONDOWN if overflow => {
-                let icon = self.flyout.as_ref().and_then(icon_at);
-                self.flyout_press(icon, point(lp));
+                let (bar, icon) = match self.flyout.as_ref() {
+                    Some(f) => (f.bar, icon_at(f)),
+                    None => return Some(LRESULT(0)),
+                };
+                self.flyout_press(bar, icon, point(lp));
             }
             WM_MOUSEMOVE if overflow && wp.0 & MK_LBUTTON.0 as usize != 0 && self.flyout_press.is_some() => {
                 let f = self.flyout.as_ref()?;
@@ -1039,34 +1042,48 @@ impl Host {
                 self.flyout_drag(hwnd, point(lp), over);
             }
             // The end of a drag isn't a click.
-            WM_LBUTTONUP if overflow && self.flyout_release() => {}
+            WM_LBUTTONUP if overflow && self.flyout_release(true) => {}
             WM_CAPTURECHANGED if overflow => {
-                self.flyout_release();
+                self.flyout_release(false);
             }
             WM_MOUSEMOVE => {
                 self.flyout_press = None;
-                let f = self.flyout.as_mut()?;
-                let (px, py) = point(lp);
-                let (x, y) = f.flyout.to_dip(px, py);
-                let found = f.hit(x, y);
-                let hit = found.map(|(h, _)| h);
-                if !f.tracking {
-                    let mut t = TRACKMOUSEEVENT { cbSize: size_of::<TRACKMOUSEEVENT>() as u32, dwFlags: TME_LEAVE, hwndTrack: f.flyout.hwnd, dwHoverTime: 0 };
-                    unsafe {
-                        let _ = TrackMouseEvent(&mut t);
+                let (bar, prev, hit) = {
+                    let f = self.flyout.as_mut()?;
+                    let (px, py) = point(lp);
+                    let (x, y) = f.flyout.to_dip(px, py);
+                    let found = f.hit(x, y);
+                    let hit = found.map(|(h, _)| h);
+                    if !f.tracking {
+                        let mut t = TRACKMOUSEEVENT { cbSize: size_of::<TRACKMOUSEEVENT>() as u32, dwFlags: TME_LEAVE, hwndTrack: f.flyout.hwnd, dwHoverTime: 0 };
+                        unsafe {
+                            let _ = TrackMouseEvent(&mut t);
+                        }
+                        f.tracking = true;
                     }
-                    f.tracking = true;
-                }
-                if hit != f.hover {
-                    f.hover = hit;
-                    f.flyout.show_hover(found.map(|(_, r)| r), &self.theme);
+                    let prev = f.hover;
+                    if hit != f.hover {
+                        f.hover = hit;
+                        f.flyout.show_hover(found.map(|(_, r)| r), &self.theme);
+                    }
+                    (f.bar, prev, hit)
+                };
+                if overflow {
+                    self.overflow_hover(bar, prev, hit);
                 }
             }
             WM_MOUSELEAVE => {
-                let f = self.flyout.as_mut()?;
-                f.tracking = false;
-                if f.hover.take().is_some() {
-                    f.flyout.show_hover(None, &self.theme);
+                let (bar, prev) = {
+                    let f = self.flyout.as_mut()?;
+                    f.tracking = false;
+                    let prev = f.hover.take();
+                    if prev.is_some() {
+                        f.flyout.show_hover(None, &self.theme);
+                    }
+                    (f.bar, prev)
+                };
+                if overflow {
+                    self.overflow_hover(bar, prev, None);
                 }
             }
             WM_LBUTTONUP | WM_LBUTTONDBLCLK | WM_RBUTTONUP if self.flyout.as_ref().is_some_and(OpenFlyout::is_overflow) => {

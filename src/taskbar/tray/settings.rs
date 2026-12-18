@@ -3,8 +3,8 @@
 
 use windows::Win32::Foundation::ERROR_SUCCESS;
 use windows::Win32::System::Registry::{
-    HKEY, HKEY_CURRENT_USER, KEY_READ, RRF_RT_REG_BINARY, RRF_RT_REG_DWORD, RRF_RT_REG_SZ, RegCloseKey, RegEnumKeyExW, RegGetValueW,
-    RegOpenKeyExW,
+    HKEY, HKEY_CURRENT_USER, KEY_READ, KEY_SET_VALUE, REG_DWORD, RRF_RT_REG_BINARY, RRF_RT_REG_DWORD, RRF_RT_REG_SZ, RegCloseKey,
+    RegEnumKeyExW, RegGetValueW, RegOpenKeyExW, RegSetValueExW,
 };
 use windows::core::{HSTRING, PCWSTR, PWSTR, w};
 
@@ -67,6 +67,46 @@ pub fn is_promoted(s: &[IconSetting], guid: Option<u128>, uid: u32, exe: &str) -
     let by_guid = guid.and_then(|g| s.iter().find(|x| x.guid == Some(g)));
     let by_exe = || s.iter().find(|x| x.exe.eq_ignore_ascii_case(exe) && x.uid.is_none_or(|u| u == uid));
     by_guid.or_else(by_exe).is_some_and(|x| x.promoted)
+}
+
+/// Indices in `s` matching an icon (by GUID if any entry has it, else by exe + uid).
+fn matching_indices(s: &[IconSetting], guid: Option<u128>, uid: u32, exe: &str) -> Vec<usize> {
+    if let Some(g) = guid {
+        let by_guid: Vec<usize> = s.iter().enumerate().filter_map(|(i, x)| (x.guid == Some(g)).then_some(i)).collect();
+        if !by_guid.is_empty() {
+            return by_guid;
+        }
+    }
+    if exe.is_empty() {
+        return Vec::new();
+    }
+    s.iter()
+        .enumerate()
+        .filter_map(|(i, x)| (x.exe.eq_ignore_ascii_case(exe) && x.uid.is_none_or(|u| u == uid)).then_some(i))
+        .collect()
+}
+
+/// Updates `IsPromoted` in Windows' `NotifyIconSettings` registry keys and in `s`.
+/// Returns true when at least one Windows registry entry was updated.
+pub fn set_promoted(s: &mut [IconSetting], guid: Option<u128>, uid: u32, exe: &str, promoted: bool) -> bool {
+    let indices = matching_indices(s, guid, uid, exe);
+    let mut wrote = false;
+    let val = u32::from(promoted).to_le_bytes();
+    for idx in indices {
+        let sub = HSTRING::from(format!(r"Control Panel\NotifyIconSettings\{}", s[idx].key));
+        let mut hkey = HKEY::default();
+        if unsafe { RegOpenKeyExW(HKEY_CURRENT_USER, PCWSTR(sub.as_ptr()), None, KEY_SET_VALUE, &mut hkey) } == ERROR_SUCCESS {
+            let ok = unsafe { RegSetValueExW(hkey, w!("IsPromoted"), None, REG_DWORD, Some(&val)) } == ERROR_SUCCESS;
+            unsafe {
+                let _ = RegCloseKey(hkey);
+            }
+            if ok {
+                s[idx].promoted = promoted;
+                wrote = true;
+            }
+        }
+    }
+    wrote
 }
 
 /// A GUID as `{xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx}`, in the same form the
