@@ -8,6 +8,8 @@ use crate::layout::{RectI, SizeClass};
 pub enum Presence {
     /// Not shown at all (fullscreen app, with `hide_in_fullscreen`).
     Hidden,
+    /// A fullscreen app is open, but `fullscreen_clock` keeps the clock pill visible.
+    FullscreenClock,
     /// A thin line at the top edge (a maximized window is under the island).
     Slim,
     Normal,
@@ -15,8 +17,13 @@ pub enum Presence {
 
 /// Decides how the island shows given what is on its monitor.
 pub fn presence(fullscreen: bool, maximized: bool, cfg: &IslandCfg) -> Presence {
-    if fullscreen && cfg.hide_in_fullscreen {
-        return Presence::Hidden;
+    if fullscreen {
+        if cfg.fullscreen_clock {
+            return Presence::FullscreenClock;
+        }
+        if cfg.hide_in_fullscreen {
+            return Presence::Hidden;
+        }
     }
     if (fullscreen || maximized) && cfg.dodge == Dodge::Slim {
         return Presence::Slim;
@@ -27,6 +34,9 @@ pub fn presence(fullscreen: bool, maximized: bool, cfg: &IslandCfg) -> Presence 
 /// The size the island takes while closed; `live` is whether something
 /// (music) is going on, and `music_line` keeps the thin line through it.
 pub fn rest_size(presence: Presence, live: bool, idle: Idle, music_line: bool, music_title: bool) -> SizeClass {
+    if presence == Presence::FullscreenClock {
+        return SizeClass::Idle;
+    }
     match (presence, live, idle) {
         (Presence::Slim, _, _) | (_, false, Idle::Line | Idle::Hidden) => SizeClass::Slim,
         (_, true, _) if music_line => SizeClass::Slim,
@@ -120,6 +130,13 @@ mod tests {
     #[test]
     fn fullscreen_hides_when_enabled() {
         assert_eq!(presence(true, false, &cfg(true, Dodge::Slim)), Presence::Hidden);
+    }
+
+    #[test]
+    fn fullscreen_clock_keeps_the_clock_pill_even_when_hidden_in_fullscreen() {
+        let c = IslandCfg { hide_in_fullscreen: true, fullscreen_clock: true, dodge: Dodge::Slim, ..IslandCfg::default() };
+        assert_eq!(presence(true, false, &c), Presence::FullscreenClock);
+        assert_eq!(rest_size(Presence::FullscreenClock, true, Idle::Hidden, true, true), SizeClass::Idle);
     }
 
     #[test]

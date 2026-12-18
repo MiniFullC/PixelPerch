@@ -723,3 +723,5 @@ Centred	Centrado
 From the top	Arriba
 Icons on a side dock	Iconos en un dock lateral
 Start at the top and add below, or centred along the side	Empezar arriba y añadir debajo, o centrar a lo largo del lateral
+Always show clock in fullscreen	Mostrar siempre el reloj en pantalla completa
+Keeps the clock pill visible even when a fullscreen app is open	Mantiene visible la píldora del reloj incluso con apps en pantalla completa

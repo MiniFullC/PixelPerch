@@ -723,3 +723,5 @@ Centred	Zentriert
 From the top	Oben
 Icons on a side dock	Symbole an der Seite des Docks
 Start at the top and add below, or centred along the side	Oben beginnen und unten anfügen, oder an der Seite zentrieren
+Always show clock in fullscreen	Uhr im Vollbild immer anzeigen
+Keeps the clock pill visible even when a fullscreen app is open	Hält die Uhr-Kapsel auch bei geöffneten Vollbild-Apps sichtbar

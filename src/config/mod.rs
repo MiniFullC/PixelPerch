@@ -149,6 +149,8 @@ pub struct IslandCfg {
     /// How long the pointer must rest on the closed island before it opens.
     pub hover_delay_ms: u32,
     pub hide_in_fullscreen: bool,
+    /// Keeps the clock pill visible even when a fullscreen app is open.
+    pub fullscreen_clock: bool,
     pub dodge: Dodge,
     pub idle: Idle,
     pub slim_w: f32,
@@ -196,6 +198,7 @@ impl Default for IslandCfg {
             collapse_delay_ms: 350,
             hover_delay_ms: 250,
             hide_in_fullscreen: true,
+            fullscreen_clock: false,
             dodge: Dodge::Slim,
             idle: Idle::Clock,
             slim_w: 120.0,

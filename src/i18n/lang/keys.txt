@@ -22,6 +22,7 @@ All day
 Allow it in Windows Settings › Privacy & security › Notifications
 Alt+Space
 Always
+Always show clock in fullscreen
 Animation speed
 Anime
 App
@@ -236,6 +237,7 @@ Keep password copies
 Keep pill
 Keep room for the island
 Keep what you copy
+Keeps the clock pill visible even when a fullscreen app is open
 Kept in the Tools tab
 Keyboard language
 Language

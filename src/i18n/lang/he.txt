@@ -724,3 +724,5 @@ Centred	ממורכז
 From the top	מלמעלה
 Icons on a side dock	סמלים בדוק צדדי
 Start at the top and add below, or centred along the side	להתחיל מלמעלה ולהוסיף מתחת, או למרכז לאורך הצד
+Always show clock in fullscreen	הצג שעון תמיד במסך מלא
+Keeps the clock pill visible even when a fullscreen app is open	שומר את גלולת השעון גלויה גם כשיישום במסך מלא פתוח

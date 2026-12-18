@@ -723,3 +723,5 @@ Centred	居中
 From the top	顶部
 Icons on a side dock	侧边程序坞上的图标
 Start at the top and add below, or centred along the side	从顶部开始并向下添加，或沿侧边居中
+Always show clock in fullscreen	全屏模式下常驻显示时钟
+Keeps the clock pill visible even when a fullscreen app is open	打开全屏应用或视频时仍保持顶部时钟胶囊可见

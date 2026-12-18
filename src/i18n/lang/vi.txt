@@ -723,3 +723,5 @@ Centred	Căn giữa
 From the top	Từ trên xuống
 Icons on a side dock	Biểu tượng trên dock cạnh
 Start at the top and add below, or centred along the side	Bắt đầu từ trên và thêm xuống dưới, hoặc căn giữa dọc theo cạnh
+Always show clock in fullscreen	Luôn hiển thị đồng hồ khi toàn màn hình
+Keeps the clock pill visible even when a fullscreen app is open	Giữ viên thuốc đồng hồ luôn hiển thị ngay cả khi mở ứng dụng toàn màn hình

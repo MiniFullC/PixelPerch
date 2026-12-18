@@ -920,7 +920,7 @@ impl App {
         let moved = self.window_rect != frame;
         if moved {
             self.move_window(frame)?;
-        } else if comes_to_front(size, crate::monitors::game_holds_screen()) {
+        } else if comes_to_front(size, crate::monitors::game_holds_screen()) || self.presence == Presence::FullscreenClock {
             self.come_to_front();
         }
         let offset = Vector2 { x: (target.left - frame.left) as f32, y: (target.top - frame.top) as f32 };
