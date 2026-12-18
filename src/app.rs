@@ -226,10 +226,124 @@ pub struct App {
     daily_from: Option<crate::wallpaper::sources::Section>,
     /// The calendar was opened for want of music, not picked.
     stood_in: bool,
+    /// An app being cold-launched from Search: shown on the collapsed island.
+    launching: Option<Launching>,
     tray: Tray,
     taskbar_created: u32,
     /// Single-instance mutex; released early on Restart.
     mutex: HANDLE,
+}
+
+/// Minimum time the spinner stays visible before switching to the checkmark,
+/// so fast-opening apps never flash blank or dismiss abruptly.
+const LAUNCH_MIN_SPIN_MS: u64 = 320;
+/// How long the completion checkmark stays after an app finishes opening.
+const LAUNCH_DONE_MS: u64 = 1050;
+/// Hard ceiling so a launch spinner can never stay stuck on the island.
+const LAUNCH_HARD_TIMEOUT_MS: u64 = 10_000;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum LaunchPhase {
+    Spinning,
+    /// App window appeared: shows a smooth circle + checkmark starting at at_ms.
+    Done { at_ms: u64 },
+}
+
+/// Cold app launch indicator shown on the collapsed island while waiting for its window.
+struct Launching {
+    token: u64,
+    name: String,
+    icon_of: String,
+    started_ms: u64,
+    phase: LaunchPhase,
+}
+
+impl Launching {
+    fn is_finished(&self, now_ms: u64) -> bool {
+        match self.phase {
+            LaunchPhase::Done { at_ms } => now_ms >= at_ms.saturating_add(LAUNCH_DONE_MS),
+            LaunchPhase::Spinning => now_ms >= self.started_ms.saturating_add(LAUNCH_HARD_TIMEOUT_MS),
+        }
+    }
+}
+
+/// Draws the launching app's icon, name and either a rotating spinner or a
+/// completion checkmark on the collapsed pill.
+fn draw_launching(p: &mut Painter, full: RectF, launch: &Launching, now_ms: u64, theme: &crate::config::Theme) {
+    let icon_rect = RectF { x: full.x + LIVE_PAD, y: (full.h - LIVE_ART) / 2.0, w: LIVE_ART, h: LIVE_ART };
+    match crate::ui::app_icons::get(&launch.icon_of) {
+        Some(bmp) => p.image(&bmp, icon_rect, 6.0),
+        None => p.icon('\u{ECAA}', icon_rect, 14.0, theme.accent),
+    }
+    let spin_r = 7.0_f32;
+    let spin_cx = full.x + full.w - LIVE_PAD - spin_r - 3.0;
+    let spin_cy = full.y + full.h / 2.0;
+    let title_x = icon_rect.x + icon_rect.w + 8.0;
+    let title_w = (spin_cx - spin_r - 8.0 - title_x).max(0.0);
+    if title_w > 12.0 {
+        let st = TextStyle { size: 12.0, weight: 500, color: theme.text, ..TextStyle::default() };
+        p.text(&launch.name, RectF { x: title_x, y: spin_cy - 8.0, w: title_w, h: 16.0 }, &st);
+    }
+    let tau = std::f32::consts::TAU;
+    if let LaunchPhase::Done { at_ms } = launch.phase
+        && now_ms >= at_ms
+    {
+        let elapsed = now_ms.saturating_sub(at_ms) as f32;
+        let pop_t = (elapsed / 200.0).clamp(0.0, 1.0);
+        let scale = 1.0 + 0.14 * (pop_t * std::f32::consts::PI).sin();
+        let r = spin_r * scale;
+        let green = crate::config::Rgba(0x34, 0xC7, 0x59, 0xFF);
+        let fill_alpha = (pop_t * 0x28 as f32).round() as u8;
+        p.round_rect(
+            RectF { x: spin_cx - r, y: spin_cy - r, w: r * 2.0, h: r * 2.0 },
+            r,
+            crate::config::Rgba(green.0, green.1, green.2, fill_alpha),
+        );
+        let ring: Vec<Vector2> = (0..=28)
+            .map(|k| {
+                let a = tau * k as f32 / 28.0;
+                Vector2 { x: spin_cx + r * a.cos(), y: spin_cy + r * a.sin() }
+            })
+            .collect();
+        p.stroke(&ring, 1.9, green);
+
+        let raw_t = ((elapsed - 80.0) / 260.0).clamp(0.0, 1.0);
+        if raw_t > 0.0 {
+            let t = 1.0 - (1.0 - raw_t).powi(3);
+            let p0 = Vector2 { x: spin_cx - r * 0.42, y: spin_cy + r * 0.04 };
+            let p1 = Vector2 { x: spin_cx - r * 0.10, y: spin_cy + r * 0.36 };
+            let p2 = Vector2 { x: spin_cx + r * 0.46, y: spin_cy - r * 0.30 };
+            let split = 0.38_f32;
+            let pts = if t <= split {
+                let u = t / split;
+                vec![p0, Vector2 { x: p0.x + (p1.x - p0.x) * u, y: p0.y + (p1.y - p0.y) * u }]
+            } else {
+                let u = (t - split) / (1.0 - split);
+                vec![p0, p1, Vector2 { x: p1.x + (p2.x - p1.x) * u, y: p1.y + (p2.y - p1.y) * u }]
+            };
+            p.stroke(&pts, 2.0, green);
+        }
+        return;
+    }
+
+    let track: Vec<Vector2> = (0..=24)
+        .map(|k| {
+            let a = tau * k as f32 / 24.0;
+            Vector2 { x: spin_cx + spin_r * a.cos(), y: spin_cy + spin_r * a.sin() }
+        })
+        .collect();
+    p.stroke(&track, 1.8, crate::config::Rgba(theme.text.0, theme.text.1, theme.text.2, 0x24));
+    let phase = (now_ms.saturating_sub(launch.started_ms) % 900) as f32 / 900.0 * tau;
+    let arc_span = tau * 0.68;
+    let arc: Vec<Vector2> = (0..=18)
+        .map(|k| {
+            let a = phase + arc_span * k as f32 / 18.0;
+            Vector2 { x: spin_cx + spin_r * a.cos(), y: spin_cy + spin_r * a.sin() }
+        })
+        .collect();
+    let from = arc[0];
+    let to = *arc.last().unwrap();
+    p.fading_stroke(&arc, 2.0, theme.accent, from, to);
 }
 
 /// Corner radius (px), whether the top is flush with the screen edge, and
@@ -527,6 +641,7 @@ impl App {
             shot_whole: false,
             daily_from: None,
             stood_in: false,
+            launching: None,
             tray,
             taskbar_created,
             mutex,
@@ -858,19 +973,23 @@ impl App {
         if let Err(e) = self.place(self.rest_size(), true) {
             log::debug(&format!("popup close failed: {e}"));
         }
+        self.update_tick();
     }
 
     fn hwnd(&self) -> HWND {
         self.tx.hwnd()
     }
 
-    /// Whether something (music) is going on.
+    /// Whether something (music or an app launch) is going on.
     fn is_live(&self) -> bool {
-        self.panels.iter().any(|p| p.live().is_some())
+        self.launching.is_some() || self.panels.iter().any(|p| p.live().is_some())
     }
 
     /// The size the island takes while closed.
     fn rest_size(&self) -> SizeClass {
+        if self.launching.is_some() && self.presence != Presence::Hidden {
+            return SizeClass::Collapsed;
+        }
         let island = &self.cfg.current.island;
         rest_size(self.presence, self.is_live(), island.idle, island.music_line, island.music_title)
     }
@@ -986,6 +1105,7 @@ impl App {
             let _ = self.visual.fade_content(1.0, FADE_IN_MS, 0);
         }
         self.update_bars();
+        self.update_tick();
     }
 
     /// Where the island's top-left is in the window (pixels): the window has
@@ -1010,6 +1130,8 @@ impl App {
         let glow = slim_glow(live.as_ref().map(|l| l.color), self.cfg.current.music.tint);
         // Without a picture there is no colour of its own to take.
         self.follow_music_colour(live.as_ref().filter(|l| l.art.is_some()).map(|l| l.color));
+        let launching = self.launching.as_ref();
+        let now_ms = Self::now_ms();
         let clock_on = self.cfg.current.music.clock;
         let clock_scale = self.cfg.current.island.clock_scale();
         let panels = &mut self.panels;
@@ -1039,6 +1161,11 @@ impl App {
                 SizeClass::Level | SizeClass::Popup if popup_kind.is_some() => {
                     if let Some(k) = &popup_kind {
                         popup::draw(p, full, k);
+                    }
+                }
+                SizeClass::Collapsed | SizeClass::Music if launching.is_some() => {
+                    if let Some(launch) = launching {
+                        draw_launching(p, full, launch, now_ms, &theme);
                     }
                 }
                 SizeClass::Collapsed | SizeClass::Music if live.is_some() => {
@@ -1210,7 +1337,10 @@ impl App {
     fn update_tick(&self) {
         let want = if self.size == SizeClass::Expanded {
             let panel = self.panels[self.active].tick_ms();
-            if self.tab_slide.running() { Some(panel.unwrap_or(16).min(16)) } else { panel }
+            let base = if self.tab_slide.running() { Some(panel.unwrap_or(16).min(16)) } else { panel };
+            if self.launching.is_some() { Some(base.unwrap_or(100).min(100)) } else { base }
+        } else if self.launching.is_some() {
+            Some(16)
         } else {
             None
         };
@@ -1232,7 +1362,7 @@ impl App {
     /// Equaliser bars on the closed pill while something plays.
     fn update_bars(&mut self) {
         let live = self.panels.iter().find_map(|p| p.live());
-        let show = matches!(self.size, SizeClass::Collapsed | SizeClass::Music) && !self.paused && self.presence != Presence::Hidden;
+        let show = self.launching.is_none() && matches!(self.size, SizeClass::Collapsed | SizeClass::Music) && !self.paused && self.presence != Presence::Hidden;
         let place = match (show, live) {
             (true, Some(l)) => {
                 let (w, h) = island_size_dip(&self.cfg.current.island, self.size);
@@ -1312,10 +1442,18 @@ impl App {
         unsafe {
             let _ = KillTimer(Some(self.hwnd()), TIMER_TICK);
         }
-        let _ = self.visual.fade_content(0.0, FADE_OUT_MS, 0);
+        let immediate_launch = self.launching.is_some();
+        if !immediate_launch {
+            let _ = self.visual.fade_content(0.0, FADE_OUT_MS, 0);
+        }
         self.with_active(|p, ctx| p.on_close(ctx));
         if let Err(e) = self.place(self.rest_size(), true) {
             log::debug(&format!("collapse failed: {e}"));
+        }
+        if immediate_launch {
+            self.redraw();
+            let _ = self.visual.set_content_opacity(1.0);
+            self.update_tick();
         }
     }
 
@@ -1510,6 +1648,35 @@ impl App {
             AppEvent::Run(cmd) => self.run_tray(cmd),
             AppEvent::OpenControls => self.open_controls(),
             AppEvent::CloseIsland => self.collapse(),
+            AppEvent::AppLaunching { token, name, icon_of } => {
+                crate::ui::app_icons::start(self.tx.clone());
+                self.launching = Some(Launching { token, name, icon_of, started_ms: Self::now_ms(), phase: LaunchPhase::Spinning });
+                self.update_bars();
+                if self.size == SizeClass::Expanded {
+                    self.collapse();
+                } else {
+                    self.refresh_rest();
+                    self.redraw();
+                    let _ = self.visual.set_content_opacity(1.0);
+                    self.update_tick();
+                }
+            }
+            AppEvent::AppLaunched { token, ok } => {
+                if let Some(launch) = self.launching.as_mut().filter(|l| l.token == token) {
+                    if ok {
+                        let done_at = Self::now_ms().max(launch.started_ms.saturating_add(LAUNCH_MIN_SPIN_MS));
+                        launch.phase = LaunchPhase::Done { at_ms: done_at };
+                        self.redraw();
+                        self.update_tick();
+                    } else {
+                        self.launching = None;
+                        self.update_bars();
+                        self.refresh_rest();
+                        self.redraw();
+                        self.update_tick();
+                    }
+                }
+            }
             AppEvent::Tool(n) => {
                 self.on_tool(&n);
                 self.route_to_panels(&AppEvent::Tool(n));
@@ -2475,7 +2642,13 @@ impl App {
                 Some(LRESULT(0))
             }
             WM_TIMER if wparam.0 == TIMER_TICK => {
-                if self.size == SizeClass::Expanded {
+                if self.launching.as_ref().is_some_and(|l| l.is_finished(Self::now_ms())) {
+                    self.launching = None;
+                    self.update_bars();
+                    self.refresh_rest();
+                    self.redraw();
+                    self.update_tick();
+                } else if self.size == SizeClass::Expanded || (self.launching.is_some() && matches!(self.size, SizeClass::Collapsed | SizeClass::Music)) {
                     self.redraw();
                 }
                 Some(LRESULT(0))
