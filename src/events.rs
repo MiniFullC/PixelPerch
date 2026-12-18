@@ -109,10 +109,6 @@ pub enum AppEvent {
     Screenshot { whole: bool },
     /// The open tab is done (something was opened from it).
     CloseIsland,
-    /// Search started launching a cold app; show its icon with a spinner on the collapsed island.
-    AppLaunching { token: u64, name: String, icon_of: String },
-    /// The app launch finished (`ok` is true when its window appeared).
-    AppLaunched { token: u64, ok: bool },
     /// What looking for an update has found.
     Update(crate::update::Status),
     /// Notifications were set up from their tab, or not.
