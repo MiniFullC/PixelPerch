@@ -520,7 +520,7 @@ pub fn pages() -> Vec<Page> {
             subtitle: k!("Which assistants the AI tab shows"),
             colour: Rgba(0x6E, 0x5B, 0xF0, 0xFF),
             rows: vec![
-                row(k!("Assistants"), k!("Click one to show or hide it in the AI tab"), Control::AiAssistants),
+                row(k!("Assistants"), k!("Click to show or hide; drag to reorder in the AI tab"), Control::AiAssistants),
                 row(k!("Add your own"), k!("AI apps on this PC, a website, or any program"), Control::AiAdd),
             ],
         },

@@ -378,7 +378,9 @@ pub struct MusicCfg {
 pub struct AiCfg {
     /// Built-in assistants left out, by their id (`crate::ai::Link::id`).
     pub hidden: Vec<String>,
-    /// Added ones, after the built-in ones.
+    /// Display order across built-in ids and custom app order keys (`app:<target>`).
+    pub order: Vec<String>,
+    /// Added ones, apps on this PC or websites.
     pub apps: Vec<AiApp>,
 }
 
@@ -388,6 +390,8 @@ pub struct AiApp {
     pub name: String,
     /// What opens: `https://…`, a program's path or `shell:AppsFolder\<id>`.
     pub target: String,
+    /// Optional custom icon file path overriding the cached website favicon or app icon.
+    pub icon: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]

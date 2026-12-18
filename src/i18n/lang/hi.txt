@@ -689,16 +689,13 @@ Add your own	अपने जोड़ें
 Apps show up here once they play something.	कुछ चलाते ही ऐप यहाँ दिखते हैं।
 Assistants	असिस्टेंट
 Automatic	अपने-आप
-Click one to show or hide it in the AI tab	AI टैब में किसी असिस्टेंट को दिखाने या छिपाने के लिए उस पर क्लिक करें
 Click to add	जोड़ने के लिए क्लिक करें
 It is in the AI tab already.	यह असिस्टेंट पहले से AI टैब में है।
 Looking for apps on this PC…	इस पीसी पर ऐप खोजे जा रहे हैं…
 No AI apps found on this PC.	इस पीसी पर कोई AI ऐप नहीं मिला।
 Nothing to do	कोई कार्य नहीं
-Or copy a website's link or a program's path, then press Paste link.	या किसी वेबसाइट का लिंक या किसी प्रोग्राम का पाथ कॉपी करें, फिर लिंक पेस्ट करें दबाएँ।
 Player to follow	पसंदीदा प्लेयर
 The AI tab is full: hide one to add another.	AI टैब भरा हुआ है। नया असिस्टेंट जोड़ने के लिए पहले किसी असिस्टेंट को छिपाएँ।
-The clipboard has no link or program path.	क्लिपबोर्ड में कोई लिंक या प्रोग्राम पाथ नहीं है।
 The one playing	सक्रिय प्लेयर
 Website	वेबसाइट
 When several apps have music, the island shows this one	कई ऐप में संगीत चलने पर आइलैंड में चुना हुआ प्लेयर दिखता है
@@ -723,3 +720,11 @@ Centred	केंद्रित
 From the top	ऊपर से
 Icons on a side dock	किनारे के डॉक पर आइकन
 Start at the top and add below, or centred along the side	ऊपर से शुरू करें और नीचे जोड़ें, या किनारे के साथ केंद्र में रखें
+Add	जोड़ें
+Click to show or hide; drag to reorder in the AI tab	दिखाने/छिपाने के लिए क्लिक करें; AI टैब में क्रम बदलने के लिए खींचें
+Custom icon	कस्टम आइकन
+Defaults to cached website icon	न चुनने पर कैश किया गया वेबसाइट आइकन उपयोग होगा
+Enter a valid website URL or program path.	कृपया मान्य वेबसाइट URL या प्रोग्राम पथ दर्ज करें।
+Enter a website URL or program path, with an optional name and custom icon.	वेबसाइट URL या प्रोग्राम पथ दर्ज करें (नाम और आइकन वैकल्पिक)।
+Name (optional)	नाम (वैकल्पिक)
+https://example.com or program path	https://example.com या प्रोग्राम पथ

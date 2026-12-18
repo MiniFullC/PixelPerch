@@ -689,16 +689,13 @@ Add your own	添加你自己的
 Apps show up here once they play something.	应用播放内容后会显示在这里。
 Assistants	助手
 Automatic	自动
-Click one to show or hide it in the AI tab	点击助手即可在 AI 标签页中显示或隐藏该助手
 Click to add	点击添加
 It is in the AI tab already.	该助手已在 AI 标签页中。
 Looking for apps on this PC…	正在查找此电脑上的应用…
 No AI apps found on this PC.	此电脑上未找到 AI 应用。
 Nothing to do	没有待办
-Or copy a website's link or a program's path, then press Paste link.	或复制网站链接或程序路径，然后按“粘贴链接”。
 Player to follow	优先显示的播放器
 The AI tab is full: hide one to add another.	AI 标签页已满。请先隐藏一个助手，再添加新助手。
-The clipboard has no link or program path.	剪贴板中没有链接或程序路径。
 The one playing	正在播放的应用
 Website	网站
 When several apps have music, the island shows this one	多个应用同时播放音乐时，灵动岛会显示所选播放器
@@ -723,3 +720,11 @@ Centred	居中
 From the top	顶部
 Icons on a side dock	侧边程序坞上的图标
 Start at the top and add below, or centred along the side	从顶部开始并向下添加，或沿侧边居中
+Add	添加
+Click to show or hide; drag to reorder in the AI tab	点击显示或隐藏；拖拽可调整 AI 标签页中的显示顺序
+Custom icon	自定义图标
+Defaults to cached website icon	不指定则默认使用缓存的网页图标
+Enter a valid website URL or program path.	请输入有效的网页链接或程序路径。
+Enter a website URL or program path, with an optional name and custom icon.	输入网址或程序路径，可选填名称并指定自定义图标。
+Name (optional)	名称（可选）
+https://example.com or program path	https://example.com 或程序路径

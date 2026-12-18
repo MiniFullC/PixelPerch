@@ -689,16 +689,13 @@ Add your own	직접 추가
 Apps show up here once they play something.	무언가를 재생하면 앱이 여기에 나타납니다.
 Assistants	어시스턴트
 Automatic	자동
-Click one to show or hide it in the AI tab	어시스턴트를 클릭하면 AI 탭에서 표시하거나 숨길 수 있습니다
 Click to add	클릭하여 추가
 It is in the AI tab already.	이미 AI 탭에 있는 어시스턴트입니다.
 Looking for apps on this PC…	이 PC에서 앱을 찾는 중…
 No AI apps found on this PC.	이 PC에서 AI 앱을 찾지 못했습니다.
 Nothing to do	할 일이 없습니다
-Or copy a website's link or a program's path, then press Paste link.	또는 웹사이트 링크나 프로그램 경로를 복사한 다음 링크 붙여넣기를 누르세요.
 Player to follow	우선 표시할 플레이어
 The AI tab is full: hide one to add another.	AI 탭이 가득 찼습니다. 새로 추가하려면 다른 어시스턴트를 숨기세요.
-The clipboard has no link or program path.	클립보드에 링크나 프로그램 경로가 없습니다.
 The one playing	재생 중인 앱
 Website	웹사이트
 When several apps have music, the island shows this one	여러 앱에서 음악을 재생할 때 아일랜드에 표시할 플레이어를 선택합니다
@@ -723,3 +720,11 @@ Centred	가운데
 From the top	위에서
 Icons on a side dock	측면 독의 아이콘
 Start at the top and add below, or centred along the side	위에서 시작해 아래에 추가하거나 측면을 따라 가운데 정렬
+Add	추가
+Click to show or hide; drag to reorder in the AI tab	클릭하여 표시/숨김, 드래그하여 AI 탭 순서 변경
+Custom icon	사용자 지정 아이콘
+Defaults to cached website icon	지정하지 않으면 캐시된 웹사이트 아이콘 사용
+Enter a valid website URL or program path.	유효한 웹사이트 URL 또는 프로그램 경로를 입력하세요.
+Enter a website URL or program path, with an optional name and custom icon.	웹사이트 URL 또는 프로그램 경로를 입력하세요(이름·아이콘 선택).
+Name (optional)	이름(선택)
+https://example.com or program path	https://example.com 또는 프로그램 경로

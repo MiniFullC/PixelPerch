@@ -78,7 +78,6 @@ Clear all?	לנקות הכול?
 Clear sky	שמיים בהירים
 Clear unpinned?	לנקות את מה שלא הוצמד?
 Clear?	לנקות?
-Click one to show or hide it in the AI tab	לחץ על אחד כדי להציג או להסתיר אותו בכרטיסיית הבינה המלאכותית
 Click to add	לחץ כדי להוסיף
 Clicking an item also pastes it where you were typing	לחיצה על פריט גם מדביקה אותו במקום שבו הקלדת
 Clipboard	לוח העתקה
@@ -392,7 +391,6 @@ Open width	רוחב במצב פתוח
 Open {}	פתח את {}
 Opens Windows' search	פותח את החיפוש של Windows
 Opens the Search tab from any app	פותח את כרטיסיית החיפוש מכל יישום
-Or copy a website's link or a program's path, then press Paste link.	או העתק קישור לאתר או נתיב של תוכנה, ולאחר מכן לחץ על "הדבק קישור".
 Over maximised windows	מעל חלונות מוגדלים
 PC screen only	מסך המחשב בלבד
 Paired	מותאם
@@ -538,7 +536,6 @@ That picture couldn't be written	לא ניתן היה לשמור את התמונ
 That time is over	הזמן הזה כבר עבר
 The AI tab is full: hide one to add another.	כרטיסיית הבינה המלאכותית מלאה: הסתר אחד כדי להוסיף אחר.
 The Windows logo in your accent colour, or in Windows' blue	הסמל של Windows בצבע ההדגשה שלך, או בכחול של Windows
-The clipboard has no link or program path.	אין בלוח ההעתקה קישור או נתיב של תוכנה.
 The closed island stays a thin line; hover it to see the music	האי הסגור נשאר קו דק; רחף מעליו כדי לראות את המוזיקה
 The dock sits in the middle of this edge	תחנת העגינה ממוקמת באמצע הקצה הזה
 The last ones show here	האחרונים מוצגים כאן
@@ -724,3 +721,11 @@ Centred	ממורכז
 From the top	מלמעלה
 Icons on a side dock	סמלים בדוק צדדי
 Start at the top and add below, or centred along the side	להתחיל מלמעלה ולהוסיף מתחת, או למרכז לאורך הצד
+Add	הוסף
+Click to show or hide; drag to reorder in the AI tab	לחץ כדי להציג או להסתיר; גרור כדי לשנות סדר בלשונית AI
+Custom icon	סמל מותאם
+Defaults to cached website icon	כברירת מחדל משתמש בסמל האתר השמור במטמון
+Enter a valid website URL or program path.	הזן כתובת אתר או נתיב תוכנית תקינים.
+Enter a website URL or program path, with an optional name and custom icon.	הזן כתובת אתר או נתיב תוכנית, עם שם וסמל לבחירה.
+Name (optional)	שם (אופציונלי)
+https://example.com or program path	https://example.com או נתיב תוכנית

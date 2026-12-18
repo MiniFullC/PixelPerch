@@ -21,19 +21,19 @@ use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::WinRT::Composition::ICompositorDesktopInterop;
 use windows::Win32::UI::Controls::MARGINS;
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
-use windows::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent};
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, ReleaseCapture, SetCapture, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent, VK_CONTROL, VK_RETURN, VK_TAB, VK_V};
 use windows::Win32::UI::Shell::ShellExecuteW;
 use windows::Win32::UI::WindowsAndMessaging::{
     CS_HREDRAW, CS_VREDRAW, KillTimer, SetTimer, WM_TIMER, HWND_NOTOPMOST, HWND_TOPMOST, SWP_NOMOVE, SWP_NOSIZE, CW_USEDEFAULT, CreateWindowExW, DefWindowProcW, DestroyWindow, GWLP_USERDATA, GetClientRect,
     GetSystemMetrics, GetWindowLongPtrW, HICON, IDC_ARROW, IMAGE_ICON, IsIconic, LR_DEFAULTCOLOR, LoadCursorW, LoadIconW, LoadImageW, MINMAXINFO,
     SM_CXSMICON, SM_CYSMICON, RegisterClassExW, SW_RESTORE, SW_SHOWNORMAL,
     SWP_NOACTIVATE, SWP_NOZORDER, SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, SetWindowTextW, ShowWindow, WM_ACTIVATE, WM_CAPTURECHANGED,
-    WM_CLOSE, WM_DPICHANGED, WM_GETMINMAXINFO, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NCDESTROY,
+    PostMessageW, WM_APP, WM_CHAR, WM_CLOSE, WM_DPICHANGED, WM_GETMINMAXINFO, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NCDESTROY,
     WM_SIZE, WNDCLASSEXW, WS_EX_NOREDIRECTIONBITMAP, WS_OVERLAPPEDWINDOW,
 };
 use windows::core::{BOOL, HSTRING, Interface, PCWSTR, Result, w};
 
-use super::apps::{self, AppsHit};
+use super::apps::{self, AiDraft, AppsHit, DraftField};
 use super::calendars::{self, CalHit, PROVIDERS};
 use super::edit::{toml_array, toml_string};
 use crate::calendar::feeds::{self, Check};
@@ -122,6 +122,19 @@ const CHECK_MS: u32 = 250;
 /// Redraws a switch while it slides.
 const TIMER_SLIDE: usize = 3;
 const SLIDE_FRAME_MS: u32 = 15;
+/// Background icon file dialog finished.
+const WM_APP_ICON_PICKED: u32 = WM_APP + 41;
+
+static PICKED_ICON: std::sync::Mutex<Option<(Option<usize>, Option<String>)>> = std::sync::Mutex::new(None);
+
+/// Pending drag on an AI assistant chip in Settings.
+struct AiDrag {
+    key: String,
+    click: Option<(&'static str, bool)>,
+    start: (f32, f32),
+    dragging: bool,
+    reordered: bool,
+}
 
 struct Win {
     hwnd: HWND,
@@ -149,8 +162,14 @@ struct View {
     drag: Option<(usize, RectF, f32)>,
     /// Whose steps "Your calendars" shows.
     provider: usize,
-    /// What the last Paste link found wrong.
+    /// What the last Add attempt found wrong.
     apps_said: Option<&'static str>,
+    /// Editable custom assistant form in the AI page.
+    ai_draft: AiDraft,
+    /// Active drag reordering an assistant chip in the AI page.
+    ai_drag: Option<AiDrag>,
+    /// Pending UTF-16 high surrogate from `WM_CHAR`.
+    surrogate: Option<u16>,
     /// The mouse, for what lights up under it.
     ptr: Pointer,
     /// The client area in DIPs.
@@ -321,7 +340,7 @@ impl Win {
             content,
             surface,
             text: TextCache::default(),
-            view: View { pages: pages(), page: 0, cfg: read_config(), scroll: 0.0, drag: None, provider: 0, apps_said: None, ptr: Pointer::default(), size: (0.0, 0.0), flip: None },
+            view: View { pages: pages(), page: 0, cfg: read_config(), scroll: 0.0, drag: None, provider: 0, apps_said: None, ai_draft: AiDraft::default(), ai_drag: None, surrogate: None, ptr: Pointer::default(), size: (0.0, 0.0), flip: None },
             hits: Vec::new(),
             finger: None,
             tracking: false,
@@ -394,15 +413,34 @@ impl Win {
                 if self.view.drag.is_some() {
                     self.on_drag_end();
                 }
+                if self.view.ai_drag.is_some() {
+                    self.on_ai_drag_end(false);
+                }
             }
             WM_MOUSEMOVE if self.view.drag.is_some() => self.on_drag(self.dip(lparam).0),
             WM_LBUTTONUP if self.view.drag.is_some() => self.on_drag_end(),
+            WM_MOUSEMOVE if self.view.ai_drag.is_some() => self.on_ai_drag(self.dip(lparam)),
+            WM_LBUTTONUP if self.view.ai_drag.is_some() => self.on_ai_drag_end(true),
             WM_MOUSEMOVE => self.on_hover(self.dip(lparam), wparam.0 & MK_LBUTTON != 0),
             WM_LBUTTONUP => {
                 if self.view.ptr.down {
                     self.view.ptr.down = false;
                     self.redraw();
                 }
+            }
+            WM_KEYDOWN => {
+                if self.on_key_down(wparam.0 as u16) {
+                    self.redraw();
+                }
+            }
+            WM_CHAR => {
+                if self.on_char(wparam.0 as u16) {
+                    self.redraw();
+                }
+            }
+            WM_APP_ICON_PICKED => {
+                self.on_icon_picked();
+                self.redraw();
             }
             WM_MOUSELEAVE => self.on_leave(),
             WM_MOUSEWHEEL => {
@@ -539,8 +577,15 @@ impl Win {
 
     fn on_down(&mut self, (x, y): (f32, f32)) {
         let Some(hit) = self.hit_at((x, y)) else {
+            if self.view.ai_draft.focus.is_some() {
+                self.view.ai_draft.unfocus();
+                self.redraw();
+            }
             return;
         };
+        if !matches!(hit, Hit::Apps(AppsHit::Focus(_))) && self.view.ai_draft.focus.is_some() {
+            self.view.ai_draft.unfocus();
+        }
         match hit {
             Hit::Nav(i) => {
                 self.view.page = i;
@@ -594,39 +639,201 @@ impl Win {
                 return;
             }
             Hit::Cal(h) => self.on_calendar(h),
-            Hit::Apps(h) => self.on_apps(h),
+            Hit::Apps(h) => self.on_apps(h, (x, y)),
         }
         self.redraw();
     }
 
-    fn on_apps(&mut self, h: AppsHit) {
-        let cfg = &self.view.cfg;
-        let add = |w: &mut Self, new: config::AiApp| match apps::apps_after_adding(&w.view.cfg, new) {
+    fn add_ai_app(&mut self, new: config::AiApp) {
+        let site_warm = (new.icon.is_none() && crate::ai::is_site(&new.target)).then(|| new.target.clone());
+        let order_key = crate::ai::app_order_key(&new.target);
+        match apps::apps_after_adding(&self.view.cfg, new) {
             Some(list) => {
-                w.write("ai", "apps", &crate::ai::apps_toml(&list));
-                w.view.apps_said = None;
-            }
-            None => w.view.apps_said = Some(k!("It is in the AI tab already.")),
-        };
-        match h {
-            AppsHit::Show(id, show) => {
-                if let Some(list) = apps::hidden_after(cfg, id, show) {
-                    self.write("ai", "hidden", &toml_array(&list));
+                let mut pairs: Vec<(&str, String)> = vec![("apps", crate::ai::apps_toml(&list))];
+                if !self.view.cfg.ai.order.is_empty() && !self.view.cfg.ai.order.iter().any(|k| k.eq_ignore_ascii_case(&order_key)) {
+                    let mut order = self.view.cfg.ai.order.clone();
+                    order.push(order_key);
+                    pairs.push(("order", toml_array(&order)));
                 }
+                let refs: Vec<(&str, &str)> = pairs.iter().map(|(k, v)| (*k, v.as_str())).collect();
+                self.write_all("ai", &refs);
+                self.view.apps_said = None;
+                self.view.ai_draft.clear();
+                if let Some(url) = site_warm {
+                    crate::ai::icons::prewarm_site_icon(&url);
+                }
+            }
+            None => self.view.apps_said = Some(k!("It is in the AI tab already.")),
+        }
+    }
+
+    fn submit_ai_draft(&mut self) {
+        let url = self.view.ai_draft.url.clone();
+        let name = self.view.ai_draft.name.clone();
+        let icon = self.view.ai_draft.icon.clone();
+        match crate::ai::parse_input(&url, &name, icon) {
+            Some(new) => self.add_ai_app(new),
+            None => self.view.apps_said = Some(k!("Enter a valid website URL or program path.")),
+        }
+    }
+
+    fn spawn_icon_picker(&self, target_app: Option<usize>) {
+        let hwnd = self.hwnd.0 as isize;
+        let _ = std::thread::Builder::new().name("settings-pick-icon".into()).spawn(move || {
+            let picked = crate::ai::icons::pick_icon_file();
+            if let Ok(mut slot) = PICKED_ICON.lock() {
+                *slot = Some((target_app, picked));
+            }
+            unsafe {
+                let _ = PostMessageW(Some(HWND(hwnd as *mut _)), WM_APP_ICON_PICKED, WPARAM(0), LPARAM(0));
+            }
+        });
+    }
+
+    fn on_icon_picked(&mut self) {
+        let picked = PICKED_ICON.lock().ok().and_then(|mut s| s.take());
+        let Some((target, Some(path))) = picked else { return };
+        crate::ai::icons::forget(&crate::ai::icons::custom_icon_key(&path));
+        match target {
+            None => self.view.ai_draft.icon = Some(path),
+            Some(idx) => {
+                let mut list = self.view.cfg.ai.apps.clone();
+                if let Some(app) = list.get_mut(idx) {
+                    app.icon = Some(path);
+                    self.write("ai", "apps", &crate::ai::apps_toml(&list));
+                }
+            }
+        }
+    }
+
+    fn on_ai_drag(&mut self, at: (f32, f32)) {
+        self.view.ptr = Pointer { at: Some(at), down: true };
+        let Some(mut d) = self.view.ai_drag.take() else { return };
+        if !d.dragging {
+            if (at.0 - d.start.0).abs().max((at.1 - d.start.1).abs()) < 6.0 {
+                self.view.ai_drag = Some(d);
+                return;
+            }
+            d.dragging = true;
+        }
+        if let Some(Hit::Apps(AppsHit::Assistant(over_key, _))) = self.hit_at(at)
+            && let Some(next_order) = apps::order_after_move(&self.view.cfg, &d.key, &over_key)
+        {
+            self.view.cfg.ai.order = next_order;
+            d.reordered = true;
+        }
+        self.view.ai_drag = Some(d);
+        self.redraw();
+    }
+
+    fn on_ai_drag_end(&mut self, commit: bool) {
+        let Some(d) = self.view.ai_drag.take() else { return };
+        unsafe {
+            let _ = ReleaseCapture();
+        }
+        self.view.ptr.down = false;
+        if d.dragging {
+            if commit && d.reordered {
+                let order = self.view.cfg.ai.order.clone();
+                self.write("ai", "order", &toml_array(&order));
+            } else {
+                self.view.cfg = read_config();
+            }
+        } else if commit
+            && let Some((id, show)) = d.click
+            && let Some(list) = apps::hidden_after(&self.view.cfg, id, show)
+        {
+            self.write("ai", "hidden", &toml_array(&list));
+        }
+        self.redraw();
+    }
+
+    fn on_key_down(&mut self, vk: u16) -> bool {
+        if self.view.ai_draft.focus.is_none() {
+            return false;
+        }
+        let ctrl = unsafe { GetKeyState(i32::from(VK_CONTROL.0)) } < 0;
+        if ctrl && vk == VK_V.0 {
+            if let Some(text) = crate::clipboard::watch::read_text(self.hwnd) {
+                return self.view.ai_draft.paste(&text);
+            }
+            return false;
+        }
+        if vk == VK_RETURN.0 {
+            self.submit_ai_draft();
+            return true;
+        }
+        if vk == VK_TAB.0 {
+            let next = match self.view.ai_draft.focus {
+                Some(DraftField::Url) => DraftField::Name,
+                _ => DraftField::Url,
+            };
+            self.view.ai_draft.focus_field(next);
+            return true;
+        }
+        false
+    }
+
+    fn on_char(&mut self, unit: u16) -> bool {
+        if self.view.ai_draft.focus.is_none() {
+            self.view.surrogate = None;
+            return false;
+        }
+        if (0xD800..=0xDBFF).contains(&unit) {
+            self.view.surrogate = Some(unit);
+            return false;
+        }
+        let ch = if (0xDC00..=0xDFFF).contains(&unit) {
+            let Some(hi) = self.view.surrogate.take() else { return false };
+            let cp = 0x10000 + ((u32::from(hi - 0xD800) << 10) | u32::from(unit - 0xDC00));
+            let Some(c) = char::from_u32(cp) else { return false };
+            c
+        } else {
+            self.view.surrogate = None;
+            let Some(c) = char::from_u32(u32::from(unit)) else { return false };
+            c
+        };
+        if ch == '\r' || ch == '\n' || ch == '\t' || ch == '\u{16}' {
+            return false;
+        }
+        self.view.ai_draft.type_char(ch)
+    }
+
+    fn on_apps(&mut self, h: AppsHit, at: (f32, f32)) {
+        let cfg = &self.view.cfg;
+        match h {
+            AppsHit::Assistant(key, click) => {
+                unsafe {
+                    SetCapture(self.hwnd);
+                }
+                self.view.ai_drag = Some(AiDrag { key, click, start: at, dragging: false, reordered: false });
             }
             AppsHit::Remove(i) => {
+                let removed_key = cfg.ai.apps.get(i).map(|a| crate::ai::app_order_key(&a.target));
                 let list: Vec<config::AiApp> = cfg.ai.apps.iter().enumerate().filter(|(j, _)| *j != i).map(|(_, a)| a.clone()).collect();
-                self.write("ai", "apps", &crate::ai::apps_toml(&list));
+                let mut pairs: Vec<(&str, String)> = vec![("apps", crate::ai::apps_toml(&list))];
+                if let Some(rk) = removed_key
+                    && !cfg.ai.order.is_empty()
+                {
+                    let order: Vec<String> = cfg.ai.order.iter().filter(|k| !k.eq_ignore_ascii_case(&rk)).cloned().collect();
+                    pairs.push(("order", toml_array(&order)));
+                }
+                let refs: Vec<(&str, &str)> = pairs.iter().map(|(k, v)| (*k, v.as_str())).collect();
+                self.write_all("ai", &refs);
             }
-            AppsHit::Add(new) => add(self, new),
-            AppsHit::Paste => {
-                // Only on a press: the clipboard is read once and not kept.
-                let text = crate::clipboard::watch::read_text(self.hwnd).unwrap_or_default();
-                match crate::ai::from_paste(&text) {
-                    Some(new) => add(self, new),
-                    None => self.view.apps_said = Some(k!("The clipboard has no link or program path.")),
+            AppsHit::PickExistingIcon(i) => self.spawn_icon_picker(Some(i)),
+            AppsHit::ClearExistingIcon(i) => {
+                let mut list = cfg.ai.apps.clone();
+                if let Some(app) = list.get_mut(i) {
+                    app.icon = None;
+                    self.write("ai", "apps", &crate::ai::apps_toml(&list));
                 }
             }
+            AppsHit::Add(new) => self.add_ai_app(new),
+            AppsHit::Focus(field) => self.view.ai_draft.focus_field(field),
+            AppsHit::PickDraftIcon => self.spawn_icon_picker(None),
+            AppsHit::ClearDraftIcon => self.view.ai_draft.icon = None,
+            AppsHit::SubmitAdd => self.submit_ai_draft(),
             AppsHit::Player(id) => self.write("music", "player", &toml_string(&id)),
         }
     }
@@ -892,8 +1099,15 @@ impl View {
             Control::AiAssistants | Control::AiAdd | Control::Player => {
                 let mut got = Vec::new();
                 match row.control {
-                    Control::AiAssistants => apps::draw_assistants(p, &self.ptr, r, &self.cfg, &mut got),
-                    Control::AiAdd => apps::draw_add(p, &self.ptr, r, &self.cfg, self.apps_said.map(tr), &mut got),
+                    Control::AiAssistants => apps::draw_assistants(
+                        p,
+                        &self.ptr,
+                        r,
+                        &self.cfg,
+                        self.ai_drag.as_ref().filter(|d| d.dragging).map(|d| d.key.as_str()),
+                        &mut got,
+                    ),
+                    Control::AiAdd => apps::draw_add(p, &self.ptr, r, &self.cfg, &self.ai_draft, self.apps_said.map(tr), &mut got),
                     _ => apps::draw_player(p, &self.ptr, r, &self.cfg, &mut got),
                 }
                 hits.extend(got.into_iter().map(|(r, h)| (r, Hit::Apps(h))));
@@ -1248,7 +1462,7 @@ mod tests {
     fn view(title: &str, ptr: Pointer) -> View {
         let pages = pages();
         let page = pages.iter().position(|p| p.title == title).expect("page");
-        let mut v = View { pages, page, cfg: Config::default(), scroll: 0.0, drag: None, provider: 0, apps_said: None, ptr, size: (W, H), flip: None };
+        let mut v = View { pages, page, cfg: Config::default(), scroll: 0.0, drag: None, provider: 0, apps_said: None, ai_draft: AiDraft::default(), ai_drag: None, surrogate: None, ptr, size: (W, H), flip: None };
         v.clamp_scroll();
         v
     }
@@ -1323,8 +1537,8 @@ mod tests {
         let mut v = view("AI", Pointer::default());
         v.cfg.ai.hidden = vec!["poe".into(), "kimi".into()];
         v.cfg.ai.apps = vec![
-            config::AiApp { name: "Claude".into(), target: r"shell:AppsFolder\Claude_pzs8sxrjxfjjc!Claude".into() },
-            config::AiApp { name: "Phind".into(), target: "https://www.phind.com/".into() },
+            config::AiApp { name: "Claude".into(), target: r"shell:AppsFolder\Claude_pzs8sxrjxfjjc!Claude".into(), icon: None },
+            config::AiApp { name: "Phind".into(), target: "https://www.phind.com/".into(), icon: None },
         ];
         v.apps_said = Some("The clipboard has no link or program path.");
         drawn("settings-ai", &v);

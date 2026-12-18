@@ -689,16 +689,13 @@ Add your own	Adicionar os seus
 Apps show up here once they play something.	Os apps aparecem aqui quando tocam algo.
 Assistants	Assistentes
 Automatic	Automático
-Click one to show or hide it in the AI tab	Clique em um assistente para exibi-lo ou ocultá-lo na guia IA
 Click to add	Clique para adicionar
 It is in the AI tab already.	Este assistente já está na guia IA.
 Looking for apps on this PC…	Procurando apps neste PC…
 No AI apps found on this PC.	Nenhum app de IA encontrado neste PC.
 Nothing to do	Nada a fazer
-Or copy a website's link or a program's path, then press Paste link.	Ou copie o link de um site ou o caminho de um programa e pressione Colar link.
 Player to follow	Player preferido
 The AI tab is full: hide one to add another.	A guia IA está cheia. Oculte um assistente para adicionar outro.
-The clipboard has no link or program path.	A área de transferência não tem um link nem caminho de programa.
 The one playing	Player ativo
 Website	Site
 When several apps have music, the island shows this one	Quando vários apps tocam música, a ilha mostra o player escolhido
@@ -723,3 +720,11 @@ Centred	Centralizado
 From the top	No topo
 Icons on a side dock	Ícones em um dock lateral
 Start at the top and add below, or centred along the side	Começar no topo e adicionar embaixo, ou centralizar ao longo da lateral
+Add	Adicionar
+Click to show or hide; drag to reorder in the AI tab	Clique para mostrar ou ocultar; arraste para reordenar na aba IA
+Custom icon	Ícone personalizado
+Defaults to cached website icon	Usa o ícone em cache do site por padrão
+Enter a valid website URL or program path.	Digite uma URL de site ou caminho de programa válido.
+Enter a website URL or program path, with an optional name and custom icon.	Digite uma URL ou caminho de programa, com nome e ícone opcionais.
+Name (optional)	Nome (opcional)
+https://example.com or program path	https://example.com ou caminho do programa

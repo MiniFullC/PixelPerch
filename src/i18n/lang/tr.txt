@@ -687,16 +687,13 @@ Add your own	Kendininkini ekle
 Apps show up here once they play something.	Uygulamalar bir şey çaldığında burada görünür.
 Assistants	Asistanlar
 Automatic	Otomatik
-Click one to show or hide it in the AI tab	Asistanı Yapay zekâ sekmesinde göstermek veya gizlemek için üzerine tıklayın
 Click to add	Eklemek için tıklayın
 It is in the AI tab already.	Zaten yapay zekâ sekmesinde.
 Looking for apps on this PC…	Bu bilgisayardaki uygulamalar aranıyor…
 No AI apps found on this PC.	Bu bilgisayarda yapay zekâ uygulaması bulunamadı.
 Nothing to do	Yapılacak bir şey yok
-Or copy a website's link or a program's path, then press Paste link.	Bir site bağlantısı veya program yolu da kopyalayabilirsiniz. Ardından “Bağlantıyı yapıştır” düğmesine basın.
 Player to follow	İzlenecek oynatıcı
 The AI tab is full: hide one to add another.	Yapay zekâ sekmesi dolu. Yeni asistan eklemek için mevcut asistanlardan birini gizleyin.
-The clipboard has no link or program path.	Panoda bağlantı veya program yolu yok.
 The one playing	Çalan
 Website	Web sitesi
 When several apps have music, the island shows this one	Birden çok uygulamada müzik varken ada bunu gösterir
@@ -723,3 +720,11 @@ Centred	Ortada
 From the top	Üstte
 Icons on a side dock	Dikey dock'ta simgeler
 Start at the top and add below, or centred along the side	Üstten başlar, yenileri altına eklenir; ya da kenarın ortasında durur
+Add	Ekle
+Click to show or hide; drag to reorder in the AI tab	Göstermek/gizlemek için tıklayın; Yapay Zeka sekmesinde sıralamak için sürükleyin
+Custom icon	Özel simge
+Defaults to cached website icon	Belirtilmezse önbelleğe alınan web sitesi simgesi kullanılır
+Enter a valid website URL or program path.	Geçerli bir web sitesi URL si veya program yolu girin.
+Enter a website URL or program path, with an optional name and custom icon.	Bir web sitesi URL si veya program yolu girin (ad ve simge isteğe bağlı).
+Name (optional)	Ad (isteğe bağlı)
+https://example.com or program path	https://example.com veya program yolu

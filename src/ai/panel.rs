@@ -53,6 +53,13 @@ impl Panel for AiPanel {
         if self.tiles.iter().any(|t| matches!(t.face, Face::App(_))) {
             crate::ui::app_icons::start(ctx.tx.clone());
         }
+        for t in &self.tiles {
+            match &t.face {
+                Face::Site(url) => super::icons::request_site_icon(url, ctx.tx.clone()),
+                Face::Custom(path) => super::icons::request_custom_icon(path, ctx.tx.clone()),
+                _ => {}
+            }
+        }
     }
 
     fn on_close(&mut self, _ctx: &mut Ctx) {}
@@ -72,7 +79,14 @@ impl Panel for AiPanel {
                     Some(bmp) => p.scaled_image(&bmp, logo),
                     None => p.icon(GLYPH_APP, logo, 22.0, theme.subtext),
                 },
-                Face::Site => p.icon(GLYPH_SITE, logo, 22.0, theme.text),
+                Face::Site(url) => match crate::ui::app_icons::get(&super::icons::site_icon_key(url)) {
+                    Some(bmp) => p.image(&bmp, logo, 7.0),
+                    None => p.icon(GLYPH_SITE, logo, 22.0, theme.text),
+                },
+                Face::Custom(path) => match crate::ui::app_icons::get(&super::icons::custom_icon_key(path)) {
+                    Some(bmp) => p.image(&bmp, logo, 7.0),
+                    None => p.icon(GLYPH_SITE, logo, 22.0, theme.subtext),
+                },
             }
             p.text(&t.name, RectF { y: y + LOGO + SPACE, h: LABEL_H, ..r }, &name);
             hits.push(HitRegion { rect: r, action: Action::Ai(i), drag: false });

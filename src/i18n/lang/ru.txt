@@ -689,16 +689,13 @@ Add your own	Добавить свои
 Apps show up here once they play something.	Приложения появятся здесь, когда что-то воспроизведут.
 Assistants	Ассистенты
 Automatic	Автоматически
-Click one to show or hide it in the AI tab	Нажмите на ассистента, чтобы показать или скрыть его на вкладке ИИ
 Click to add	Нажмите, чтобы добавить
 It is in the AI tab already.	Этот ассистент уже на вкладке ИИ.
 Looking for apps on this PC…	Поиск приложений на этом ПК…
 No AI apps found on this PC.	ИИ-приложения на этом ПК не найдены.
 Nothing to do	Задач нет
-Or copy a website's link or a program's path, then press Paste link.	Или скопируйте ссылку на сайт или путь к программе и нажмите «Вставить ссылку».
 Player to follow	Предпочитаемый плеер
 The AI tab is full: hide one to add another.	Вкладка ИИ заполнена. Чтобы добавить ассистента, скройте другого.
-The clipboard has no link or program path.	В буфере обмена нет ссылки или пути к программе.
 The one playing	Активный плеер
 Website	Сайт
 When several apps have music, the island shows this one	Если музыку воспроизводят несколько приложений, на острове виден выбранный плеер
@@ -723,3 +720,11 @@ Centred	По центру
 From the top	Сверху
 Icons on a side dock	Значки на боковой панели
 Start at the top and add below, or centred along the side	Начинать сверху и добавлять ниже, или выравнивать по центру вдоль края
+Add	Добавить
+Click to show or hide; drag to reorder in the AI tab	Нажмите, чтобы скрыть или показать; перетащите для изменения порядка во вкладке ИИ
+Custom icon	Свой значок
+Defaults to cached website icon	По умолчанию используется кэшированный значок сайта
+Enter a valid website URL or program path.	Введите корректный URL сайта или путь к программе.
+Enter a website URL or program path, with an optional name and custom icon.	Введите URL сайта или путь к программе (имя и значок необязательны).
+Name (optional)	Название (необязательно)
+https://example.com or program path	https://example.com или путь к программе

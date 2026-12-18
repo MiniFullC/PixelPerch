@@ -11,6 +11,7 @@ About this PC
 Accent colour
 Accessibility
 Activation
+Add
 Add a reminder, e.g. Meeting 15:30
 Add a task, e.g. Pay rent friday
 Add a time, like 6pm or tomorrow
@@ -71,8 +72,8 @@ Clear all?
 Clear sky
 Clear unpinned?
 Clear?
-Click one to show or hide it in the AI tab
 Click to add
+Click to show or hide; drag to reorder in the AI tab
 Clicking an item also pastes it where you were typing
 Clipboard
 Clipboard history
@@ -115,6 +116,7 @@ Counts an app's new notifications on its icon
 Ctrl+Print Screen
 Ctrl+Shift+S
 Ctrl+Space
+Custom icon
 DISK
 Daily
 Data & about
@@ -122,6 +124,7 @@ Data folder
 Data usage
 Date and time
 Default apps
+Defaults to cached website icon
 Delete it?
 Delete settings and history too
 Desktop PCs only
@@ -142,6 +145,8 @@ Empty pill
 End
 End task
 Energy saver
+Enter a valid website URL or program path.
+Enter a website URL or program path, with an optional name and custom icon.
 Enter opens  ·  Ctrl+Enter shows the folder  ·  Esc closes
 Events from the calendars you use
 Every screen
@@ -293,6 +298,7 @@ Music
 Muted
 Muted apps
 NET
+Name (optional)
 Narrator
 Nature
 Nearby sharing
@@ -387,7 +393,6 @@ Open width
 Open {}
 Opens Windows' search
 Opens the Search tab from any app
-Or copy a website's link or a program's path, then press Paste link.
 Over maximised windows
 PC screen only
 Paired
@@ -534,7 +539,6 @@ That picture couldn't be written
 That time is over
 The AI tab is full: hide one to add another.
 The Windows logo in your accent colour, or in Windows' blue
-The clipboard has no link or program path.
 The closed island stays a thin line; hover it to see the music
 The dock sits in the middle of this edge
 The last ones show here
@@ -682,6 +686,7 @@ Your info
 Your {} minute timer
 Yours
 admin
+https://example.com or program path
 min
 not on this PC yet
 now

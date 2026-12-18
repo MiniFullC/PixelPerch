@@ -687,16 +687,13 @@ Add your own	Thêm của bạn
 Apps show up here once they play something.	Ứng dụng sẽ hiện ở đây khi phát gì đó.
 Assistants	Trợ lý
 Automatic	Tự động
-Click one to show or hide it in the AI tab	Nhấp vào một mục để hiện hoặc ẩn trong thẻ AI
 Click to add	Nhấp để thêm
 It is in the AI tab already.	Đã có trong thẻ AI.
 Looking for apps on this PC…	Đang tìm ứng dụng trên máy này…
 No AI apps found on this PC.	Không tìm thấy ứng dụng AI nào trên máy này.
 Nothing to do	Không có việc gì
-Or copy a website's link or a program's path, then press Paste link.	Hoặc sao chép liên kết trang web hay đường dẫn chương trình, rồi nhấn Dán liên kết.
 Player to follow	Trình phát ưu tiên
 The AI tab is full: hide one to add another.	Thẻ AI đã đầy: ẩn bớt một mục để thêm mục khác.
-The clipboard has no link or program path.	Bộ nhớ tạm không có liên kết hay đường dẫn chương trình.
 The one playing	Ứng dụng đang phát nhạc
 Website	Trang web
 When several apps have music, the island shows this one	Khi nhiều ứng dụng cùng phát nhạc, island sẽ hiển thị thông tin từ ứng dụng này
@@ -723,3 +720,11 @@ Centred	Căn giữa
 From the top	Từ trên xuống
 Icons on a side dock	Biểu tượng trên dock cạnh
 Start at the top and add below, or centred along the side	Bắt đầu từ trên và thêm xuống dưới, hoặc căn giữa dọc theo cạnh
+Add	Thêm
+Click to show or hide; drag to reorder in the AI tab	Nhấp để hiện/ẩn; kéo để sắp xếp lại trong tab AI
+Custom icon	Biểu tượng tùy chỉnh
+Defaults to cached website icon	Mặc định dùng biểu tượng trang web đã lưu đệm
+Enter a valid website URL or program path.	Nhập URL trang web hoặc đường dẫn chương trình hợp lệ.
+Enter a website URL or program path, with an optional name and custom icon.	Nhập URL trang web hoặc đường dẫn chương trình, tùy chọn tên và biểu tượng.
+Name (optional)	Tên (tùy chọn)
+https://example.com or program path	https://example.com hoặc đường dẫn chương trình

@@ -689,16 +689,13 @@ Add your own	Eigene hinzufügen
 Apps show up here once they play something.	Apps erscheinen hier, sobald sie etwas abspielen.
 Assistants	Assistenten
 Automatic	Automatisch
-Click one to show or hide it in the AI tab	Klicken Sie auf einen Assistenten, um ihn im KI-Tab ein- oder auszublenden
 Click to add	Zum Hinzufügen klicken
 It is in the AI tab already.	Dieser Assistent ist schon im KI-Tab.
 Looking for apps on this PC…	Suche Apps auf diesem PC…
 No AI apps found on this PC.	Keine KI-Apps auf diesem PC gefunden.
 Nothing to do	Nichts zu tun
-Or copy a website's link or a program's path, then press Paste link.	Oder kopieren Sie den Link einer Website oder den Pfad eines Programms und klicken Sie dann auf „Link einfügen“.
 Player to follow	Bevorzugter Player
 The AI tab is full: hide one to add another.	Der KI-Tab ist voll. Blenden Sie zuerst einen Assistenten aus.
-The clipboard has no link or program path.	Die Zwischenablage enthält keinen Link und keinen Programmpfad.
 The one playing	Aktiver Player
 Website	Website
 When several apps have music, the island shows this one	Wenn mehrere Apps Musik abspielen, zeigt die Insel diesen Player an
@@ -723,3 +720,11 @@ Centred	Zentriert
 From the top	Oben
 Icons on a side dock	Symbole an der Seite des Docks
 Start at the top and add below, or centred along the side	Oben beginnen und unten anfügen, oder an der Seite zentrieren
+Add	Hinzufügen
+Click to show or hide; drag to reorder in the AI tab	Klicken zum Ein-/Ausblenden; ziehen zum Sortieren im KI-Tab
+Custom icon	Eigenes Symbol
+Defaults to cached website icon	Standardmäßig wird das zwischengespeicherte Website-Symbol verwendet
+Enter a valid website URL or program path.	Gültige Website-URL oder Programmpfad eingeben.
+Enter a website URL or program path, with an optional name and custom icon.	Website-URL oder Programmpfad mit optionalem Namen und Symbol eingeben.
+Name (optional)	Name (optional)
+https://example.com or program path	https://example.com oder Programmpfad

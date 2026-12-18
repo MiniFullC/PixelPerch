@@ -689,16 +689,13 @@ Add your own	Ajouter les vôtres
 Apps show up here once they play something.	Les apps apparaissent ici dès qu'elles lisent quelque chose.
 Assistants	Assistants
 Automatic	Automatique
-Click one to show or hide it in the AI tab	Cliquez sur un assistant pour l’afficher ou le masquer dans l’onglet IA
 Click to add	Cliquer pour ajouter
 It is in the AI tab already.	Cet assistant figure déjà dans l’onglet IA.
 Looking for apps on this PC…	Recherche des apps sur ce PC…
 No AI apps found on this PC.	Aucune app d'IA trouvée sur ce PC.
 Nothing to do	Rien à faire
-Or copy a website's link or a program's path, then press Paste link.	Ou copiez le lien d'un site web ou le chemin d'un programme, puis appuyez sur Coller le lien.
 Player to follow	Lecteur préféré
 The AI tab is full: hide one to add another.	L’onglet IA est plein. Masquez un assistant pour en ajouter un autre.
-The clipboard has no link or program path.	Le presse-papiers ne contient ni lien ni chemin de programme.
 The one playing	Lecteur actif
 Website	Site web
 When several apps have music, the island shows this one	Si plusieurs applications diffusent de la musique, l’îlot affiche le lecteur choisi
@@ -723,3 +720,11 @@ Centred	Centré
 From the top	En haut
 Icons on a side dock	Icônes sur un dock latéral
 Start at the top and add below, or centred along the side	Commencer en haut et ajouter en dessous, ou centrer le long du côté
+Add	Ajouter
+Click to show or hide; drag to reorder in the AI tab	Cliquer pour afficher/masquer ; glisser pour réorganiser dans l'onglet IA
+Custom icon	Icône personnalisée
+Defaults to cached website icon	Utilise l'icône mise en cache du site par défaut
+Enter a valid website URL or program path.	Saisissez une URL de site ou un chemin de programme valide.
+Enter a website URL or program path, with an optional name and custom icon.	Saisissez une URL ou un chemin de programme, avec nom et icône en option.
+Name (optional)	Nom (facultatif)
+https://example.com or program path	https://example.com ou chemin du programme

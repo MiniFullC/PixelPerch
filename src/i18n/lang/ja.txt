@@ -689,16 +689,13 @@ Add your own	自分で追加
 Apps show up here once they play something.	何かを再生するとアプリがここに表示されます。
 Assistants	アシスタント
 Automatic	自動
-Click one to show or hide it in the AI tab	アシスタントをクリックすると AI タブでの表示と非表示が切り替わります
 Click to add	クリックして追加
 It is in the AI tab already.	このアシスタントはすでに AI タブにあります。
 Looking for apps on this PC…	この PC のアプリを探しています…
 No AI apps found on this PC.	この PC に AI アプリは見つかりませんでした。
 Nothing to do	やることはありません
-Or copy a website's link or a program's path, then press Paste link.	または Web サイトのリンクかプログラムのパスをコピーして「リンクを貼り付け」を押してください。
 Player to follow	優先するプレーヤー
 The AI tab is full: hide one to add another.	AI タブがいっぱいです。追加するには、別のアシスタントを非表示にしてください。
-The clipboard has no link or program path.	クリップボードにリンクやプログラムのパスがありません。
 The one playing	再生中のアプリ
 Website	Web サイト
 When several apps have music, the island shows this one	複数のアプリで音楽を再生しているときに、アイランドに表示するプレーヤーを選びます
@@ -723,3 +720,11 @@ Centred	中央
 From the top	上から
 Icons on a side dock	サイドのDockのアイコン
 Start at the top and add below, or centred along the side	上から並べて下に追加、またはサイドに沿って中央に配置
+Add	追加
+Click to show or hide; drag to reorder in the AI tab	クリックで表示切替、ドラッグでAIタブの並び順を変更
+Custom icon	カスタムアイコン
+Defaults to cached website icon	未指定時はサイトのアイコンを自動キャッシュ
+Enter a valid website URL or program path.	有効なURLまたはプログラムのパスを入力してください。
+Enter a website URL or program path, with an optional name and custom icon.	サイトのURLまたはプログラムのパスを入力（名前・アイコンは任意）。
+Name (optional)	名前（任意）
+https://example.com or program path	https://example.com またはプログラムのパス
