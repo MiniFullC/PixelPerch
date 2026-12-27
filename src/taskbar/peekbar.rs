@@ -120,10 +120,8 @@ impl Host {
         }
     }
 
-    /// The pointer left dock `i`. On its way to the button's previews, the
-    /// dock stays swollen and the button lit: going back and forth between
-    /// them would otherwise make it shrink and grow every time. The hover is
-    /// forgotten all the same, so coming back to the button tracks it again.
+    /// On the way to the previews the icon stays large and the button lit.
+    /// Forget the hover so coming back to the button tracks it again.
     pub(super) fn on_bar_left(&mut self, i: usize) {
         // Windows says so at once while something is dragged over the dock:
         // the drag itself tells when it leaves.

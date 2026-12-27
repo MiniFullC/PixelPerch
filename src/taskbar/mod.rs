@@ -1254,9 +1254,8 @@ impl Host {
             unsafe {
                 SetTimer(Some(b.hwnd), TIMER_LENS, lens::FRAME_MS, None);
             }
-            // Come in over a gap between buttons, no part armed the leave
-            // message: without it the dock stayed swollen against the
-            // windows above it (#37) and kept a stale highlight.
+            // Over a gap no button asks for the leave message. Without it
+            // nearby icons could stay large after the pointer has left.
             if next.on {
                 track_leave(b.hwnd, TME_LEAVE);
             }
@@ -1271,7 +1270,8 @@ impl Host {
         match self.bars[i].lens.step(self.cfg.speed.pace()).filter(|_| out) {
             Some(l) => {
                 self.bars[i].lens = l;
-                self.bars[i].draw_lens(&self.dev, &self.text, &self.theme);
+                // Zoom changes the drawing inside each button, never its bounds.
+                self.bars[i].repaint(&self.dev, &self.text, &self.theme);
             }
             None => unsafe {
                 let _ = KillTimer(Some(self.bars[i].hwnd), TIMER_LENS);

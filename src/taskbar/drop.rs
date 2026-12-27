@@ -100,7 +100,7 @@ impl IDropTarget_Impl for Target_Impl {
 
     fn DragLeave(&self) -> Result<()> {
         let hwnd = HWND(self.hwnd as *mut _);
-        // Kept for later while the dock is busy: missed, it would stay swollen.
+        // While the dock is busy, remember to end the zoom later.
         run(Deferred::DragLeft(hwnd.0 as isize));
         Ok(())
     }
@@ -220,7 +220,7 @@ impl Host {
             return DROPEFFECT_NONE;
         }
         // The icons grow under a drag as under the pointer; no mouse message
-        // comes meanwhile. The window may move as they do.
+        // comes meanwhile.
         self.dragged_on = Some(hwnd.0 as isize);
         let along = if self.side.is_vertical() { y - self.bars[i].rect.top } else { x - self.bars[i].rect.left };
         self.move_lens(i, Some(along));

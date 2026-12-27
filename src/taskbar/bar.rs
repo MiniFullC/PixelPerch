@@ -44,6 +44,9 @@ use crate::ui::painter::{Align, Painter, TextCache, TextStyle, draw_on};
 
 pub const CLASS: PCWSTR = w!("PixelPerchBar");
 
+/// Room for zoomed icons (DIP). Keep it even at rest so the glass and
+/// the buttons stay put when the pointer comes and goes (#132).
+const ZOOM_ROOM: f32 = 10.0;
 /// The dock's corner radius (DIP).
 const DOCK_RADIUS: f32 = 14.0;
 /// A notch dock's curved shoulders where it meets the screen edge (DIP).
@@ -293,8 +296,6 @@ pub struct Bar {
     pub lens: Lens,
     /// What was last drawn, to draw again as the icons grow.
     scene: Option<BarScene>,
-    /// The part the highlight is on, to keep it there as the parts move.
-    hovered: Option<BarHit>,
     /// Its window has moved since it last came in front (see `raise`).
     moved: bool,
     /// The strip the dock has along its edge (physical px).
@@ -308,8 +309,6 @@ pub struct Bar {
     laid: RectI,
     /// Where the dock is (physical px); `None` until the first draw.
     dock: Option<RectI>,
-    /// The same while it isn't swollen under the pointer.
-    rest: Option<RectI>,
     /// A shrink is animating; the window follows when it ends.
     shrinking: bool,
     /// Where the window takes the pointer, when not all of it (see `clip`).
@@ -408,21 +407,6 @@ fn contains(outer: RectI, inner: RectI) -> bool {
 
 const ZERO: Vector2 = Vector2 { x: 0.0, y: 0.0 };
 
-/// How much taller than its set size the dock always is (DIP): as tall as
-/// it grows under the pointer, whose room and corners look better, so it
-/// no longer shrinks back once the pointer leaves.
-fn rest_swell() -> f32 {
-    Lens::full(0.0).swell()
-}
-
-/// How much more the dock grows under the pointer (DIP), fully in.
-const BUMP: f32 = 4.0;
-
-/// The dock's bump for `lens`, in step with its effect.
-fn bump(lens: &Lens) -> f32 {
-    BUMP * lens.swell() / Lens::full(0.0).swell()
-}
-
 /// Whether the dock, gone down to `dock`, stays in its `window`: moving a
 /// window and the glass's new place inside it reach the screen a frame
 /// apart, and the dock jumped.
@@ -452,7 +436,7 @@ impl Bar {
         let full = cfg.width == crate::config::BarWidth::Full;
         let top = cfg.vertical_align == VerticalAlign::Top;
         let (edge, _) = flat(full, gap);
-        let area = geometry::reserve_rect(mon.rect, mon.scale, thick + rest_swell(), edge, side);
+        let area = geometry::reserve_rect(mon.rect, mon.scale, thick + ZOOM_ROOM, edge, side);
         let first = geometry::dock_rect(area, mon.scale, thick, edge, thick, side, top);
         let hwnd = create_window(first)?;
         let visual = match IslandVisual::new(dev, hwnd) {
@@ -473,7 +457,7 @@ impl Bar {
             visual,
             parts: DockParts::default(),
             hits: Vec::new(),
-            hovered: None, moved: false,
+            moved: false,
             lens: Lens::default(),
             scene: None,
             area,
@@ -481,7 +465,6 @@ impl Bar {
             rect: first,
             laid: first,
             dock: None,
-            rest: None,
             shrinking: false,
             clipped: None,
             hiding: Hiding::default(),
@@ -506,23 +489,19 @@ impl Bar {
     /// change) and puts a drawn dock back in the middle of it.
     pub fn place(&mut self, dev: &RenderDevice) -> Result<()> {
         let s = self.monitor.scale;
-        self.area = geometry::reserve_rect(self.monitor.rect, s, self.thick + rest_swell(), self.edge_gap(), self.side);
+        self.area = geometry::reserve_rect(self.monitor.rect, s, self.thick + ZOOM_ROOM, self.edge_gap(), self.side);
         // One surface big enough for any size the dock can take.
-        let more = (Lens::full(0.0).swell() * s).ceil();
-        let (mw, mh) = if self.side.is_vertical() { (more, 0.0) } else { (0.0, more) };
-        self.visual.resize_content(dev, self.area.width() as f32 + mw, self.area.height() as f32 + mh)?;
+        self.visual.resize_content(dev, self.area.width() as f32, self.area.height() as f32)?;
         if self.dock.is_some() {
             self.lens = Lens::default();
-            let dock = self.dock_for(self.parts.len, rest_swell());
-            self.rest = Some(dock);
-            self.jump_to(dock)?;
+            self.jump_to(self.dock_for(self.parts.len))?;
         }
         Ok(())
     }
 
-    /// Where a dock with contents `len` long goes, swollen by `swell` (DIP).
-    fn dock_for(&self, len: f32, swell: f32) -> RectI {
-        geometry::dock_rect(self.area, self.monitor.scale, self.thick + swell, self.edge_gap(), self.dock_len(len), self.side, self.top)
+    /// Where a dock goes for contents of length `len` (DIP).
+    fn dock_for(&self, len: f32) -> RectI {
+        geometry::dock_rect(self.area, self.monitor.scale, self.thick + ZOOM_ROOM, self.edge_gap(), self.dock_len(len), self.side, self.top)
     }
 
     /// Between the dock and the screen's edge (DIP): none while full width.
@@ -629,10 +608,9 @@ impl Bar {
         self.raise();
     }
 
-    /// Where the dock is when out and the pointer elsewhere (physical px);
-    /// `None` until drawn.
+    /// Where the dock is when out (physical px), once drawn.
     pub fn dock(&self) -> Option<RectI> {
-        self.rest
+        self.dock
     }
 
     pub(super) fn keep_open_strip(&self) -> RectI {
@@ -669,9 +647,6 @@ impl Bar {
     /// Off to where `hiding` says, coming from `was`.
     pub fn put_away(&mut self, was: Place) -> Result<()> {
         self.lens = Lens::default();
-        if let Some(rest) = self.rest.filter(|r| self.dock.is_some_and(|d| d != *r)) {
-            self.jump_to(rest)?;
-        }
         let slides = was == Place::Out && self.hiding.place() == Place::Tucked;
         self.tucking = slides;
         self.visual.slide(self.way_out(), 0.0, slides)?;
@@ -749,16 +724,7 @@ impl Bar {
         self.show_hover(hover, theme);
     }
 
-    /// The next frame of the effect under the pointer.
-    pub fn draw_lens(&mut self, dev: &RenderDevice, text: &TextCache, theme: &Theme) {
-        self.lay_out();
-        self.repaint(dev, text, theme);
-        // The icons moved as they grew: the highlight goes with its own,
-        // never staying on the spot it was first put (a fast pointer).
-        self.show_hover(self.hovered, theme);
-    }
-
-    /// Puts the dock and its parts where the scene and the lens want them.
+    /// Puts the dock and its parts where the scene wants them.
     fn lay_out(&mut self) {
         let Some(scene) = &self.scene else { return };
         let s = self.monitor.scale;
@@ -783,15 +749,10 @@ impl Bar {
             status_order: self.status_order,
             compact_status_icons: self.compact_status_icons,
         };
-        let swell = rest_swell() + bump(&self.lens);
-        let parts = layout_dock(self.thick + swell, span, vertical, contents, BUTTON_W * self.icons);
+        let parts = layout_dock(self.thick + ZOOM_ROOM, span, vertical, contents, BUTTON_W * self.icons);
         let parts = if self.full { stretch(&parts, span, vertical, self.top) } else { parts };
-        let dock = self.dock_for(parts.len, swell);
-        let rest = self.dock_for(parts.len, rest_swell());
-        self.rest = Some(rest);
-        let swollen = !self.lens.at_rest() || self.dock.is_some_and(|d| across(d, vertical) != across(rest, vertical));
-        let res = if swollen { self.swell_to(dock, parts.len) } else { self.spring_to(dock) };
-        if let Err(e) = res {
+        let dock = self.dock_for(parts.len);
+        if let Err(e) = self.spring_to(dock) {
             log::debug(&format!("taskbar resize failed: {e}"));
         }
         // Into window coordinates: the window can be larger than the dock.
@@ -800,24 +761,6 @@ impl Bar {
         let (dx, dy) = self.body_start();
         self.parts = parts.moved(at.x / s + dx, at.y / s + dy);
         self.hits = hits_of(&self.parts);
-    }
-
-    /// Puts the dock on `dock` at once, in a window with room for all it
-    /// may still swell; back to its own size once it has gone down.
-    fn swell_to(&mut self, dock: RectI, len: f32) -> Result<()> {
-        if self.lens.at_rest() {
-            return self.settle(dock);
-        }
-        let window = self.dock_for(len, rest_swell() + BUMP);
-        self.dock = Some(dock);
-        self.shrinking = false;
-        if self.rect != window {
-            self.set_window(window)?;
-        } else {
-            self.clip(None);
-        }
-        let (r, sh) = (self.radius_px(), self.shoulder_px());
-        self.visual.set_shape(size_of_rect(dock), offset_in(dock, window), r, self.hang, sh, false)
     }
 
     /// Paints the last scene again, where everything already is.
@@ -841,21 +784,12 @@ impl Bar {
 
     /// Glides the glass highlight to the part under the pointer (or fades it).
     pub fn show_hover(&mut self, part: Option<BarHit>, theme: &Theme) {
-        self.hovered = part;
         let s = self.monitor.scale;
-        let vertical = self.side.is_vertical();
-        // It glides straight to the size its icon is growing to.
-        let full = self.lens.on.then(|| self.thick + rest_swell() + BUMP);
         let on = self.scene.as_ref().is_none_or(|sc| sc.highlight);
         let lit = part.filter(|p| lights_up(*p, on));
-        let cell = lit.and_then(|hv| self.hits.iter().find(|(_, h)| *h == hv)).map(|(r, hit)| {
-            let cell = match full {
-                Some(t) if vertical => RectF { x: 0.0, w: t, ..*r },
-                Some(t) => RectF { y: 0.0, h: t, ..*r },
-                None => *r,
-            };
+        let cell = lit.and_then(|hv| self.hits.iter().find(|(_, h)| *h == hv)).map(|&(cell, hit)| {
             let app = matches!(hit, BarHit::Start | BarHit::Search | BarHit::Task(_) | BarHit::Bin);
-            let grows = app && full.is_some();
+            let grows = app && self.lens.on;
             let r = match hit {
                 BarHit::Tray(_) | BarHit::Chevron | BarHit::Mic | BarHit::Sound | BarHit::Quick
                 | BarHit::Battery | BarHit::Clock | BarHit::Lang | BarHit::Net => tray_highlight(cell, self.side, self.icons),
@@ -904,11 +838,6 @@ pub fn chevron_glyph(side: Side, open: bool) -> char {
         Side::Right => (LEFT, RIGHT),
     };
     if open { back } else { into }
-}
-
-/// How thick `r` is, across a dock's length (px).
-fn across(r: RectI, vertical: bool) -> i32 {
-    if vertical { r.width() } else { r.height() }
 }
 
 /// A `size` square in the middle of `cell`.
@@ -1170,7 +1099,7 @@ fn highlight_rect(cell: RectF, side: Side, zoom: f32) -> RectF {
 }
 
 /// The highlight of a part that is longer than its neighbours: nearly the
-/// cell's whole length, but only `thick` across, however much the dock swells.
+/// cell's whole length, but only `thick` across.
 fn wide_highlight(cell: RectF, side: Side, thick: f32) -> RectF {
     if side.is_vertical() {
         RectF { x: cell.x + (cell.w - thick) / 2.0, y: cell.y + WIDE_INSET, w: thick, h: cell.h - 2.0 * WIDE_INSET }
@@ -1489,9 +1418,8 @@ mod tests {
         assert_eq!(chevron_glyph(Side::Right, false), left);
     }
 
-    #[test]
-    fn a_secondary_dock_without_a_tray_keeps_only_the_clock_after_apps() {
-        let make = || BarScene {
+    fn sample_scene() -> BarScene {
+        BarScene {
             clock: Some(("16:00".into(), "17/12/2026".into())),
             accent: Theme::default().accent, hover: None, search: true, start: true, start_logo: StartLogo::Accent,
             mic: Some(Mic { muted: false, in_use: false }),
@@ -1501,9 +1429,13 @@ mod tests {
             desktop: true, desktop_line: true, highlight: true,
             tasks: vec![TaskCell { icon: None, large: None, running: true, active: false, flashing: false, badge: None }],
             bin: Some(TaskCell { icon: None, large: None, running: false, active: false, flashing: false, badge: None }),
-        };
-        let main = make().with_tray(true);
-        let second = make().with_tray(false);
+        }
+    }
+
+    #[test]
+    fn a_secondary_dock_without_a_tray_keeps_only_the_clock_after_apps() {
+        let main = sample_scene().with_tray(true);
+        let second = sample_scene().with_tray(false);
         assert!(main.mic.is_some() && main.quick && main.desktop && main.tray.len() == 1);
         assert_eq!(second.clock, main.clock);
         assert!(second.start && second.search && second.tasks.len() == 1 && second.bin.is_some());
@@ -1511,6 +1443,29 @@ mod tests {
         assert!(second.mic.is_none() && second.lang.is_none() && second.battery.is_none());
         assert!(second.net.is_none() && second.net_rates.is_none() && second.sound.is_none());
         assert!(!second.quick && !second.desktop && !second.desktop_line);
+    }
+
+    #[test]
+    #[ignore = "uses Windows composition in a hidden dock window"]
+    fn live_zoom_keeps_the_dock_and_click_targets_in_place() {
+        let _queue = crate::ui_thread().unwrap();
+        let dev = RenderDevice::new().unwrap();
+        let (text, theme) = (TextCache::default(), Theme::default());
+        let screen = RectI { left: 0, top: 0, right: 1920, bottom: 1440 };
+        let mon = MonitorInfo { id: "test".into(), rect: screen, scale: 1.25, primary: true };
+        for side in [Side::Bottom, Side::Top, Side::Left, Side::Right] {
+            let mut bar = Bar::new(&dev, &mon, &TaskbarCfg::default(), side).unwrap();
+            bar.hiding = bar.hiding.set_cover(hide::Cover::Fullscreen, false);
+            bar.draw(&dev, &text, &theme, sample_scene());
+            let bounds = |b: &Bar| (b.rect, b.dock, b.hits.clone());
+            let rest = bounds(&bar);
+            // A clock or tray update can lay out the dock even mid-zoom.
+            for strength in [0.5, 1.0, 0.0] {
+                bar.lens = Lens { at: 20.0, strength, on: strength > 0.0 };
+                bar.draw(&dev, &text, &theme, sample_scene());
+                assert_eq!(bounds(&bar), rest, "{side:?} {strength}");
+            }
+        }
     }
 
     #[test]
@@ -1535,7 +1490,7 @@ mod tests {
     #[test]
     fn a_grown_icon_stays_inside_its_highlight_and_both_inside_the_dock() {
         for thick in [32.0, 36.0, 48.0, 72.0] {
-            let cell = RectF { x: 0.0, y: 100.0, w: thick + Lens::full(0.0).swell(), h: 36.0 };
+            let cell = RectF { x: 0.0, y: 100.0, w: thick + ZOOM_ROOM, h: 36.0 };
             let hl = highlight_rect(cell, Side::Left, 1.0 + GROWTH);
             let icon = centred(cell, ICON * (1.0 + GROWTH));
             assert!(hl.x >= cell.x + HIGHLIGHT_EDGE && hl.x + hl.w <= cell.x + cell.w - HIGHLIGHT_EDGE, "{thick}");
@@ -1607,8 +1562,7 @@ mod tests {
     #[test]
     fn the_battery_sits_in_the_middle_of_its_highlight() {
         for thick in [32.0, 36.0, 48.0, 72.0] {
-            let swollen = thick + Lens::full(0.0).swell();
-            let cell = RectF { x: 100.0, y: 0.0, w: super::super::layout::BATTERY_LEN, h: swollen };
+            let cell = RectF { x: 100.0, y: 0.0, w: super::super::layout::BATTERY_LEN, h: thick + ZOOM_ROOM };
             let hl = tray_highlight(cell, Side::Bottom, 1.0);
             // As tall as the arrow's and the microphone's, at the same height.
             let next = tray_highlight(RectF { w: TRAY_W, ..cell }, Side::Bottom, 1.0);
@@ -1679,8 +1633,8 @@ mod tests {
 
     const THICK: f32 = 48.0;
 
-    /// The dock with made-up apps, at the bottom of `h` DIP.
-    fn picture(name: &str, h: f32, compare: Option<bool>, lens: impl Fn(f32) -> Lens) {
+    /// The dock with made-up apps.
+    fn picture(name: &str, compare: Option<bool>, lens: impl Fn(f32) -> Lens) {
         use crate::ui::painter::shot;
         let app = |p: &mut Painter, glyph, c, (running, active), badge: Option<&str>| TaskCell {
             icon: Some(shot::app_icon(p, 40, glyph, c)),
@@ -1696,11 +1650,10 @@ mod tests {
             tray: usize::from(compare.is_some()), sound: compare.is_some(),
             compact_status_icons: compare.unwrap_or(false), ..Contents::default()
         };
-        let w = layout_dock(THICK, 1200.0, false, contents, BUTTON_W).len.ceil();
+        let parts = layout_dock(THICK, 1200.0, false, contents, BUTTON_W);
+        let w = parts.len.ceil();
         let lens = lens(w);
-        let thick = THICK + lens.swell();
-        let parts = layout_dock(thick, 1200.0, false, contents, BUTTON_W).moved(0.0, h - thick);
-        shot::clear(name, w as u32, h as u32, |p| {
+        shot::clear(name, w as u32, THICK as u32, |p| {
             let tasks = vec![
                 app(p, '\u{E8B7}', Rgba(0xEA, 0xB3, 0x08, 0xFF), (true, false), None),
                 app(p, '\u{E774}', Rgba(0x3B, 0x82, 0xF6, 0xFF), (true, true), None),
@@ -1735,21 +1688,21 @@ mod tests {
                 highlight: true,
             };
             let look = Look { theme: &theme, side: Side::Bottom, lens, hair: 0.5, icons: 1.0, radius: DOCK_RADIUS };
-            paint(p, &parts, RectF { x: 0.0, y: h - thick, w, h: thick }, &scene, &look);
+            paint(p, &parts, RectF { x: 0.0, y: 0.0, w, h: THICK }, &scene, &look);
         });
     }
 
     #[test]
     #[ignore = "a picture for the README"]
     fn picture_dock() {
-        picture("dock", THICK, None, |_| Lens::default());
+        picture("dock", None, |_| Lens::default());
     }
 
     #[test]
     #[ignore = "before and after pictures for compact status icons"]
     fn picture_compact_status_icons() {
-        picture("dock-status-before", THICK, Some(false), |_| Lens::default());
-        picture("dock-status-after", THICK, Some(true), |_| Lens::default());
+        picture("dock-status-before", Some(false), |_| Lens::default());
+        picture("dock-status-after", Some(true), |_| Lens::default());
     }
 
     /// The pointer going along the dock: from 0.08 to 0.68 of it.
@@ -1759,7 +1712,7 @@ mod tests {
         const FRAMES: u32 = 44;
         for i in 0..FRAMES {
             let strength = (i.min(FRAMES - 1 - i) as f32 / 4.0).min(1.0);
-            picture(&format!("film-dock-{i:03}"), THICK + 10.0, None, |w| Lens { at: w * (0.08 + 0.6 * i as f32 / (FRAMES - 1) as f32), strength, on: true });
+            picture(&format!("film-dock-{i:03}"), None, |w| Lens { at: w * (0.08 + 0.6 * i as f32 / (FRAMES - 1) as f32), strength, on: true });
         }
     }
 }

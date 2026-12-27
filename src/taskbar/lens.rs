@@ -7,9 +7,6 @@ const REACH: f32 = 2.0;
 /// One frame, and how much the effect comes or goes in it.
 pub const FRAME_MS: u32 = 15;
 const STEP: f32 = 0.125;
-/// How much thicker the dock gets with the effect fully in (DIP), so the
-/// largest icon keeps its room.
-const SWELL: f32 = 10.0;
 
 /// The effect on one dock: the pointer's place along it (DIP), and how far
 /// the effect has come in (0 to 1).
@@ -36,21 +33,6 @@ impl Lens {
         self.strength * self.strength * (3.0 - 2.0 * self.strength)
     }
 
-    /// How much thicker the dock is now (DIP).
-    pub fn swell(&self) -> f32 {
-        SWELL * self.eased()
-    }
-
-    /// The effect fully in, right at `centre`.
-    pub fn full(centre: f32) -> Lens {
-        Lens { at: centre, strength: 1.0, on: true }
-    }
-
-    /// Neither in nor coming.
-    pub fn at_rest(&self) -> bool {
-        !self.on && self.strength <= 0.0
-    }
-
     /// The next frame; `None` when the effect is fully in or out. A `pace`
     /// over 1 takes longer (see `BarSpeed`).
     pub fn step(self, pace: f32) -> Option<Lens> {
@@ -73,15 +55,6 @@ mod tests {
         assert!(near > next && next > 1.0);
         assert_eq!(l.scale(200.0, 36.0), 1.0);
         assert_eq!(Lens { strength: 0.0, ..l }.scale(100.0, 36.0), 1.0);
-    }
-
-    #[test]
-    fn the_dock_swells_with_its_icons() {
-        assert_eq!(Lens::default().swell(), 0.0);
-        assert_eq!(Lens::full(0.0).swell(), SWELL);
-        let half = Lens { strength: 0.5, ..Lens::full(0.0) };
-        assert!((half.swell() - SWELL / 2.0).abs() < 1e-4);
-        assert!(Lens::default().at_rest() && !half.at_rest());
     }
 
     fn run(mut l: Lens, pace: f32) -> (f32, i32) {

@@ -169,13 +169,10 @@ class Film:
         on = ALONG <= t <= END
         i = round(along(t) * 43) if on else 0
         drawn = self.made[f"film-dock-{i:03}"]
-        # As much as the dock has grown: film_dock's own numbers, and lens.rs's.
-        grown = ease(min(i, 43 - i) / 4) if on else 0
-        h = round((48 + 10 * grown) * S)
-        shape = floating(drawn.width, h, 14 * S)
-        x, bottom = (img.width - drawn.width) // 2, img.height - DOCK_UP * S
-        self.on_glass(img, shape, (x, bottom - h))
-        img.paste(drawn, (x, bottom - drawn.height), drawn)
+        shape = floating(drawn.width, drawn.height, 14 * S)
+        at = ((img.width - drawn.width) // 2, img.height - DOCK_UP * S - drawn.height)
+        self.on_glass(img, shape, at)
+        img.paste(drawn, at, drawn)
 
     def end(self, img, t):
         k = fade(t, END + 0.1, STOP - 0.05, 0.3)
